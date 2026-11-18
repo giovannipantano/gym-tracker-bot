@@ -1,4 +1,4 @@
-"""Statistiche d'uso per la pagina /admin: solo conteggi aggregati, mai dati personali."""
+"""Statistiche d'uso per la pagina /admin: conteggi aggregati più l'elenco di chi si sta allenando adesso."""
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -7,6 +7,7 @@ from src import config
 from src.database import get_connection
 
 SERIES_DAYS = 30
+MAX_PLAUSIBLE_MINUTES = 12 * 60
 
 
 def _backup_dir() -> Path:
@@ -26,6 +27,28 @@ def _daily_series(conn, sql: str, days: int) -> list[dict]:
         day = (today - timedelta(days=i)).isoformat()
         out.append({"date": day, "count": counts.get(day, 0)})
     return out
+
+
+def active_workouts(conn) -> list[dict]:
+    """Chi ha un allenamento in corso adesso. Qui compaiono id ed email: la funzione è usata
+    solo dall'endpoint riservato agli admin (e va citata nell'informativa privacy)."""
+    rows = conn.execute(
+        """SELECT w.id, u.id, u.email, w.split_name, w.start_time,
+                  CAST((julianday('now') - julianday(w.start_time)) * 1440 AS INTEGER) AS minutes,
+                  (SELECT COUNT(*) FROM sets s WHERE s.workout_id = w.id) AS sets_count,
+                  (SELECT MAX(s.created_at) FROM sets s WHERE s.workout_id = w.id) AS last_set_at
+           FROM workouts w JOIN users u ON u.id = w.user_id
+           WHERE w.is_active = 1 ORDER BY w.start_time"""
+    ).fetchall()
+    return [
+        {
+            "workout_id": r[0], "user_id": r[1], "email": r[2], "split": r[3], "started_at": r[4],
+            "minutes": max(0, r[5] or 0), "sets": r[6], "last_set_at": r[7],
+            # oltre 12 ore (come il limite usato per le durate) è quasi certamente dimenticato aperto
+            "stale": (r[5] or 0) > MAX_PLAUSIBLE_MINUTES,
+        }
+        for r in rows
+    ]
 
 
 def backup_info() -> dict:
@@ -60,6 +83,7 @@ def collect_stats() -> dict:
             "routines": _scalar(conn, "SELECT COUNT(*) FROM routines"),
             "body_weights": _scalar(conn, "SELECT COUNT(*) FROM body_weights"),
         }
+        in_progress_now = active_workouts(conn)
         signups = _daily_series(
             conn, "SELECT date(created_at), COUNT(*) FROM users WHERE created_at >= datetime('now', ?) GROUP BY 1", SERIES_DAYS)
         workouts_daily = _daily_series(
@@ -70,6 +94,7 @@ def collect_stats() -> dict:
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "users": users,
+        "in_progress_now": in_progress_now,
         "workouts": workouts,
         "signups_daily": signups,
         "workouts_daily": workouts_daily,

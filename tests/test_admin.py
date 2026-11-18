@@ -41,9 +41,31 @@ def test_active_users_use_session_activity(make_user):
     assert (u["active_1d"], u["active_7d"], u["active_30d"]) == (1, 1, 2)
 
 
-def test_stats_contain_no_personal_data(make_user):
+def test_no_email_without_active_workout(make_user):
+    # Le email compaiono solo nell'elenco di chi si sta allenando, mai nelle altre statistiche
     make_user(email="segreto@example.com")
     assert "segreto" not in json.dumps(admin.collect_stats())
+
+
+def test_in_progress_now_lists_who_is_training(make_user):
+    a = make_user(email="a@example.com")
+    b = make_user(email="b@example.com")
+    c = make_user(email="c@example.com")
+    wa = start_new_workout(a, "Push")
+    log_sets_batch(a, wa, "Panca", [(80, 8, None), (80, 7, None)])
+    wb = start_new_workout(b, "Legs")
+    end_active_workout(b, wb)                 # finito: non deve comparire
+    start_new_workout(c, "Pull")
+    with get_connection() as conn:            # c è "dimenticato aperto" da 20 ore
+        conn.execute("UPDATE workouts SET start_time = datetime('now', '-20 hours') WHERE user_id = ?", (c,))
+
+    live = admin.collect_stats()["in_progress_now"]
+    assert [w["email"] for w in live] == ["c@example.com", "a@example.com"]      # ordinati per inizio
+    by_email = {w["email"]: w for w in live}
+    assert by_email["a@example.com"]["sets"] == 2 and by_email["a@example.com"]["split"] == "Push"
+    assert by_email["a@example.com"]["user_id"] == a and by_email["a@example.com"]["stale"] is False
+    assert by_email["c@example.com"]["stale"] is True and by_email["c@example.com"]["minutes"] >= 1190
+    assert "b@example.com" not in by_email
 
 
 def test_backup_info(tmp_path, monkeypatch):

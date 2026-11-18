@@ -28,6 +28,8 @@
     .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
     #msg { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
     .hidden { display: none; }
+    .row { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .row b { word-break: break-all; } .row .r { text-align: right; white-space: nowrap; font-size: 12px; color: var(--muted); }
   </style>
   <script>
     try { var t = localStorage.getItem("gym_theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
@@ -40,12 +42,13 @@
   <p class="muted" id="stamp">Caricamento…</p>
   <div id="msg" class="hidden"></div>
   <div id="content" class="hidden">
+    <h2>In allenamento adesso</h2><div id="live"></div>
     <h2>Utenti</h2><div class="grid" id="users"></div>
     <h2>Allenamenti</h2><div class="grid" id="workouts"></div>
     <h2>Nuove registrazioni, ultimi 30 giorni</h2><div class="chart" id="signups"></div>
     <h2>Allenamenti completati, ultimi 30 giorni</h2><div class="chart" id="workouts-daily"></div>
     <h2>Sistema</h2><div class="grid" id="system"></div>
-    <p class="muted" style="margin-top:24px">Solo numeri aggregati: qui non compaiono email né contenuti degli allenamenti. Gli "attivi" si basano sull'ultimo utilizzo della sessione, aggiornato al massimo una volta all'ora. Date in UTC.</p>
+    <p class="muted" style="margin-top:24px">Tranne l'elenco "In allenamento adesso" (con l'email dell'utente), sono solo numeri aggregati: mai il contenuto degli allenamenti. Gli "attivi" si basano sull'ultimo utilizzo della sessione, aggiornato al massimo una volta all'ora. Date in UTC.</p>
   </div>
 </main>
 <script>
@@ -56,6 +59,14 @@
     const total = series.reduce((a, d) => a + d.count, 0);
     return `<div class="bars">${series.map(d => `<div class="${d.count ? "" : "zero"}" style="height:${Math.round(d.count / max * 100)}%" title="${d.date}: ${d.count}"></div>`).join("")}</div>
       <div class="axis"><span>${series[0].date.slice(5)}</span><span>totale ${total} · picco ${max}</span><span>${series[series.length - 1].date.slice(5)}</span></div>`;
+  }
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function dur(min) { return min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min"; }
+  function liveHtml(list) {
+    if (!list.length) return '<div class="muted">Nessuno si sta allenando in questo momento.</div>';
+    return list.map(w => `<div class="row"><div><b>${esc(w.email)}</b> <span class="muted">(id ${w.user_id})</span>
+      <div class="muted">${esc(w.split)} · ${w.sets} serie${w.stale ? ' · <span class="warn">forse dimenticato aperto</span>' : ""}</div></div>
+      <div class="r">${dur(w.minutes)}<br>iniziato ${esc(w.started_at.slice(11, 16))} UTC</div></div>`).join("");
   }
   function show(msg) { $("msg").textContent = msg; $("msg").classList.remove("hidden"); $("stamp").textContent = ""; }
   async function load() {
@@ -69,6 +80,7 @@
     if (!res.ok) return show("Errore " + res.status);
     const d = await res.json(), u = d.users, w = d.workouts, s = d.system, b = s.backup;
     $("stamp").textContent = "Aggiornato: " + d.generated_at;
+    $("live").innerHTML = liveHtml(d.in_progress_now);
     $("users").innerHTML = tile(u.total, "utenti totali") + tile(u.active_1d, "attivi (24 ore)") + tile(u.active_7d, "attivi (7 giorni)")
       + tile(u.active_30d, "attivi (30 giorni)") + tile(u.new_7d, "nuovi (7 giorni)") + tile(u.new_30d, "nuovi (30 giorni)")
       + tile(u.verified, "email verificate") + tile(u.newsletter, "iscritti alle novità");
