@@ -307,6 +307,24 @@ def test_edit_set_in_workout_with_set(client, logged):
     assert client.get("/api/workouts/history", headers=logged).json()["items"][0]["sets"][0]["weight"] == 90
 
 
+def test_rir_optional_in_log_edit_and_history(client, logged):
+    client.post("/api/workout/start", headers=logged, json={"routine_id": None})
+    r = client.post("/api/workout/sets", headers=logged, json={"exercise": "Panca", "sets": [
+        {"weight": 80, "reps": 8}, {"weight": 80, "reps": 6, "rir": 0}]})
+    assert r.status_code == 200
+    sets = client.get("/api/workout/active", headers=logged).json()["sets"]
+    assert [s["rir"] for s in sets] == [None, 0]
+    # fuori intervallo o non intero: rifiutato
+    for bad in (-1, 11, 1.5):
+        r = client.post("/api/workout/sets", headers=logged, json={"exercise": "Panca", "sets": [{"weight": 80, "reps": 5, "rir": bad}]})
+        assert r.status_code == 422
+    assert client.patch(f"/api/sets/{sets[0]['id']}", headers=logged, json={"weight": 80, "reps": 8, "rir": 2}).status_code == 200
+    assert client.patch(f"/api/sets/{sets[0]['id']}", headers=logged, json={"weight": 80, "reps": 8, "rir": 11}).status_code == 422
+    client.post("/api/workout/end", headers=logged)
+    hist = client.get("/api/workouts/history", headers=logged).json()["items"][0]["sets"]
+    assert [s["rir"] for s in hist] == [2, 0]
+
+
 def test_workout_notes_roundtrip(client, logged):
     _workout_with_set(client, logged)
     wid = client.get("/api/workout/active", headers=logged).json()["id"]

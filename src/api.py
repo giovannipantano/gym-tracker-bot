@@ -201,12 +201,14 @@ class SetItem(BaseModel):
     weight: float = Field(default=0.0, ge=0, le=1000)
     reps: int = Field(default=0, ge=0, le=1000)
     duration: int | None = Field(default=None, ge=1, le=86400)
+    rir: int | None = Field(default=None, ge=0, le=10)   # facoltativo: reps in riserva prima del cedimento
 
 
 class SetEditReq(BaseModel):
     weight: float = Field(default=0.0, ge=0, le=1000)
     reps: int = Field(default=0, ge=0, le=1000)
     duration: int | None = Field(default=None, ge=1, le=86400)
+    rir: int | None = Field(default=None, ge=0, le=10)   # facoltativo: reps in riserva prima del cedimento
 
 
 class BodyWeightReq(BaseModel):
@@ -560,7 +562,8 @@ def api_get_active(user: dict = Depends(get_current_user)):
         "elapsed_seconds": max(0, meta[4] or 0),   # il timer dell'app riparte da qui
         "routine": routine_store.get_routine(user["id"], routine_id) if routine_id else None,
         "sets": [
-            {"id": s[5], "exercise": s[0], "order": s[1], "weight": s[2], "reps": s[3], "duration": s[4]}
+            {"id": s[5], "exercise": s[0], "order": s[1], "weight": s[2], "reps": s[3], "duration": s[4],
+             "rir": s[6]}
             for s in sets
         ]
     }
@@ -636,7 +639,7 @@ def api_history(
             "notes": r[6],
             "duration_seconds": _plausible_duration(r[7]),
             "sets": [
-                {"id": s[5], "exercise": s[0], "weight": s[2], "reps": s[3], "duration": s[4]}
+                {"id": s[5], "exercise": s[0], "weight": s[2], "reps": s[3], "duration": s[4], "rir": s[6]}
                 for s in sets
             ]
         })
@@ -665,7 +668,7 @@ def api_update_set(set_id: int, req: SetEditReq, user: dict = Depends(get_curren
         reps = 0   # una serie a tempo non ha ripetizioni
     else:
         reps = req.reps
-    if not update_set(user["id"], set_id, req.weight, reps, req.duration):
+    if not update_set(user["id"], set_id, req.weight, reps, req.duration, req.rir):
         raise HTTPException(status_code=404, detail="Serie non trovata")
     return {"status": "ok"}
 

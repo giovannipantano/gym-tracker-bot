@@ -318,6 +318,11 @@
               </div>
             </div>
 
+            <div class="bg-surface-2 p-2.5 rounded-2xl border border-soft focus-within:border-blue-500 transition">
+              <label class="block text-[10px] uppercase font-bold text-muted tracking-wider mb-1" for="inp-rir">RIR (facoltativo)</label>
+              <input id="inp-rir" type="text" inputmode="numeric" placeholder="es. 2 oppure 2,1,0" class="w-full bg-transparent text-lg font-bold text-fg ph-faint focus:outline-none" />
+            </div>
+
             <button onclick="submitSets()" class="w-full bg-[#0A84FF] active:bg-blue-600 active:scale-[0.98] py-3.5 rounded-2xl font-bold text-sm text-fg shadow-lg shadow-blue-500/20 transition flex items-center justify-center space-x-2">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -581,15 +586,17 @@
       <div class="card space-y-3">
         <h3 class="text-lg font-bold">Modifica serie</h3>
         <p id="set-ex" class="text-sm text-muted"></p>
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 gap-3">
           <div><label class="label" for="set-weight">Peso (kg)</label>
             <input id="set-weight" class="field" type="number" step="0.5" min="0" inputmode="decimal" /></div>
           <div><label class="label" for="set-reps">Reps</label>
             <input id="set-reps" class="field" type="number" min="0" inputmode="numeric" /></div>
           <div><label class="label" for="set-secs">Secondi</label>
             <input id="set-secs" class="field" type="number" min="0" inputmode="numeric" /></div>
+          <div><label class="label" for="set-rir">RIR</label>
+            <input id="set-rir" class="field" type="number" min="0" max="10" inputmode="numeric" placeholder="facoltativo" /></div>
         </div>
-        <p class="text-xs text-faint">Per una serie a tempo compila i secondi e lascia vuote le ripetizioni.</p>
+        <p class="text-xs text-faint">Per una serie a tempo compila i secondi e lascia vuote le ripetizioni. RIR = ripetizioni che avresti ancora potuto fare (0 = cedimento); lascialo vuoto se non lo usi.</p>
         <div class="flex gap-2">
           <button class="btn-secondary flex-1" onclick="closeModal('set-modal')">Annulla</button>
           <button class="btn-primary" style="flex: 1" onclick="saveSetEdit()">Salva</button>
@@ -858,9 +865,29 @@
 
     // ============================ Formattazione ============================
     function formatSet(s) {
-      if (s.duration) return s.weight > 0 ? `${s.weight}kg × ${s.duration}s` : `${s.duration}s`;
-      if (s.weight && s.weight > 0) return `${s.weight}kg × ${s.reps}`;
-      return `${s.reps} reps`;
+      // Il RIR compare solo se è stato inserito (0 è un valore valido: cedimento)
+      const rir = s.rir === null || s.rir === undefined ? "" : ` · RIR ${s.rir}`;
+      if (s.duration) return (s.weight > 0 ? `${s.weight}kg × ${s.duration}s` : `${s.duration}s`) + rir;
+      if (s.weight && s.weight > 0) return `${s.weight}kg × ${s.reps}` + rir;
+      return `${s.reps} reps` + rir;
+    }
+
+    // RIR facoltativo: "" -> nessun valore; "2" -> uguale per tutte le serie; "2,1,0" -> uno per serie.
+    // Restituisce un array lungo `count` (null = non inserito) oppure una stringa di errore.
+    function parseRir(raw, count) {
+      const text = (raw || "").trim();
+      if (!text) return Array(count).fill(null);
+      const parts = text.split(/[\s,;]+/).filter(Boolean);
+      const values = [];
+      for (const part of parts) {
+        if (!/^\d+$/.test(part)) return "Il RIR deve essere un numero intero da 0 a 10.";
+        const v = parseInt(part, 10);
+        if (v > 10) return "Il RIR deve essere un numero intero da 0 a 10.";
+        values.push(v);
+      }
+      if (values.length === 1) return Array(count).fill(values[0]);
+      if (values.length !== count) return `Hai inserito ${count} serie ma ${values.length} valori di RIR: mettine uno solo o uno per serie.`;
+      return values;
     }
 
     function fmtClock(totalSeconds) {
@@ -1059,8 +1086,13 @@
 
       if (!setsPayload.length) return toast("Nessun dato valido inserito.");
 
+      const rirValues = parseRir($("inp-rir").value, setsPayload.length);
+      if (typeof rirValues === "string") return toast(rirValues);
+      setsPayload.forEach((set, i) => { set.rir = rirValues[i]; });
+
       await post("/api/workout/sets", { exercise: selectedExercise, sets: setsPayload });
       $("inp-reps").value = "";
+      $("inp-rir").value = "";
       await refreshActiveWorkout();
     });
 
@@ -1180,6 +1212,7 @@
       $("set-weight").value = s.weight || "";
       $("set-reps").value = s.duration ? "" : (s.reps || "");
       $("set-secs").value = s.duration || "";
+      $("set-rir").value = s.rir === null || s.rir === undefined ? "" : s.rir;
       $("set-modal").classList.remove("hidden");
     }
 
@@ -1196,12 +1229,16 @@
       const hasSecs = !isNaN(secs) && secs > 0;
       const hasReps = !isNaN(reps) && reps > 0;
       if (!hasSecs && !hasReps) return toast("Inserisci le ripetizioni oppure i secondi.");
+      const rirRaw = String($("set-rir").value).trim();
+      const rir = rirRaw === "" ? null : Number(rirRaw);
+      if (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10)) return toast("Il RIR deve essere un numero intero da 0 a 10.");
       await api(`/api/sets/${editingSetId}`, {
         method: "PATCH",
         body: JSON.stringify({
           weight: isNaN(weight) || weight < 0 ? 0 : weight,
           reps: hasSecs ? 0 : reps,
-          duration: hasSecs ? secs : null
+          duration: hasSecs ? secs : null,
+          rir: rir
         })
       });
       closeModal("set-modal");

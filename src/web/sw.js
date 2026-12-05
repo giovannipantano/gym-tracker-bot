@@ -1,4 +1,4 @@
-const CACHE_NAME = "gym-tracker-cache-v4";
+const CACHE_NAME = "gym-tracker-cache-v5";
 const STATIC_ASSETS = [
   "/",
   "/static/manifest.json",

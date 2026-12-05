@@ -228,7 +228,7 @@ def export_user_data(user_id: int) -> dict:
             (user_id,)
         ).fetchall():
             sets = conn.execute(
-                """SELECT exercise_name, set_order, weight, reps, duration_seconds
+                """SELECT exercise_name, set_order, weight, reps, duration_seconds, rir
                    FROM sets WHERE workout_id = ? ORDER BY id""",
                 (w_id,)
             ).fetchall()
@@ -239,7 +239,8 @@ def export_user_data(user_id: int) -> dict:
                 "in_progress": bool(active),
                 "notes": notes,
                 "sets": [
-                    {"exercise": s[0], "order": s[1], "weight_kg": s[2], "reps": s[3], "duration_seconds": s[4]}
+                    {"exercise": s[0], "order": s[1], "weight_kg": s[2], "reps": s[3], "duration_seconds": s[4],
+                     "rir": s[5]}
                     for s in sets
                 ],
             })

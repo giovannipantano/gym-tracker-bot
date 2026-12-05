@@ -50,6 +50,37 @@ def test_log_and_read_sets(make_user):
     assert get_workout_summary(uid, w)[0][1] == 2
 
 
+def test_rir_is_optional_and_zero_is_kept(make_user):
+    uid = make_user()
+    w = start_new_workout(uid, "Push")
+    log_sets_batch(uid, w, "Panca", [
+        {"weight": 80, "reps": 8, "duration": None},              # senza RIR
+        {"weight": 80, "reps": 7, "duration": None, "rir": 2},
+        {"weight": 80, "reps": 6, "duration": None, "rir": 0},    # cedimento: 0 non è "vuoto"
+    ])
+    log_sets_batch(uid, w, "Dip", [(0, 10, None, 1), (0, 9)])     # anche con le tuple
+    _, sets = get_workout_details(uid, w)
+    assert [s[6] for s in sets] == [None, 2, 0, 1, None]
+
+    assert update_set(uid, sets[0][5], 80, 8, None, 3)
+    assert update_set(uid, sets[1][5], 80, 7, None, None)       # None cancella il RIR
+    _, sets = get_workout_details(uid, w)
+    assert [s[6] for s in sets[:2]] == [3, None]
+
+    end_active_workout(uid, w)
+    last = get_last_exercise_performance(uid, "Panca")
+    assert [s["rir"] for s in last["sets"]] == [3, None, 0]
+
+
+def test_other_user_cannot_change_rir(make_user):
+    a, b = make_user(), make_user()
+    w = start_new_workout(a, "Push")
+    log_sets_batch(a, w, "Panca", [{"weight": 80, "reps": 8, "duration": None, "rir": 2}])
+    set_id = get_workout_details(a, w)[1][0][5]
+    assert not update_set(b, set_id, 80, 8, None, 0)
+    assert get_workout_details(a, w)[1][0][6] == 2
+
+
 def test_timed_set_is_stored_as_duration(make_user):
     uid = make_user()
     w = start_new_workout(uid, "Core")
@@ -178,6 +209,7 @@ def test_migration_from_old_schema(tmp_path, monkeypatch, make_user):
 
     with get_connection() as check:
         assert "notes" in [c[1] for c in check.execute("PRAGMA table_info(workouts)")]   # colonna aggiunta
+        assert "rir" in [c[1] for c in check.execute("PRAGMA table_info(sets)")]
     uid = make_user()
     assert get_recent_workouts(uid) == []          # invisibile finché non viene assegnato
     assert users.count_legacy_workouts() == 1

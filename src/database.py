@@ -110,6 +110,7 @@ def init_db():
                 reps INTEGER DEFAULT 0,
                 duration_seconds INTEGER,
                 rpe REAL,
+                rir INTEGER,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         """)
@@ -130,8 +131,12 @@ def init_db():
         # Le righe esistenti restano con user_id NULL (invisibili a tutti) finché non vengono
         # assegnate a un account con scripts/claim_legacy_data.py.
         cursor.execute("PRAGMA table_info(sets)")
-        if "duration_seconds" not in [col[1] for col in cursor.fetchall()]:
+        set_cols = [col[1] for col in cursor.fetchall()]
+        if "duration_seconds" not in set_cols:
             cursor.execute("ALTER TABLE sets ADD COLUMN duration_seconds INTEGER")
+        # RIR (ripetizioni in riserva prima del cedimento): facoltativo, NULL = non inserito
+        if "rir" not in set_cols:
+            cursor.execute("ALTER TABLE sets ADD COLUMN rir INTEGER")
 
         cursor.execute("PRAGMA table_info(workouts)")
         workout_cols = [col[1] for col in cursor.fetchall()]
@@ -211,8 +216,9 @@ def log_sets_batch(user_id: int, workout_id: int, exercise: str, entries: list) 
     """
     Registra le serie in un workout dell'utente. False se il workout non è suo.
 
-    Ogni entry è un dizionario {"weight", "reps", "duration"} oppure una tupla
-    (peso, reps) / (peso, reps, durata_in_secondi).
+    Ogni entry è un dizionario {"weight", "reps", "duration", "rir"} oppure una tupla
+    (peso, reps) / (peso, reps, durata_in_secondi) / (peso, reps, durata, rir).
+    Il RIR è facoltativo: None significa "non inserito" (0 invece vuol dire cedimento).
     """
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -235,19 +241,21 @@ def log_sets_batch(user_id: int, workout_id: int, exercise: str, entries: list) 
                 w = e.get("weight", 0.0) or 0.0
                 r = e.get("reps", 0) or 0
                 d = e.get("duration", None)
+                rir = e.get("rir", None)
             elif isinstance(e, (list, tuple)):
                 w = float(e[0]) if len(e) > 0 and e[0] is not None else 0.0
                 r = int(e[1]) if len(e) > 1 and e[1] is not None else 0
                 d = int(e[2]) if len(e) > 2 and e[2] is not None else None
+                rir = e[3] if len(e) > 3 else None
             else:
                 continue
 
             current_count += 1
-            to_insert.append((workout_id, exercise, current_count, w, r, d))
+            to_insert.append((workout_id, exercise, current_count, w, r, d, None if rir is None else int(rir)))
 
         cursor.executemany(
-            """INSERT INTO sets (workout_id, exercise_name, set_order, weight, reps, duration_seconds)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO sets (workout_id, exercise_name, set_order, weight, reps, duration_seconds, rir)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
             to_insert
         )
         return True
@@ -305,7 +313,7 @@ def get_workout_details(user_id: int, workout_id: int):
 
         # In ordine cronologico: gli esercizi compaiono nell'ordine in cui sono stati eseguiti
         cursor.execute("""
-            SELECT exercise_name, set_order, weight, reps, duration_seconds, id
+            SELECT exercise_name, set_order, weight, reps, duration_seconds, id, rir
             FROM sets
             WHERE workout_id = ?
             ORDER BY id ASC
@@ -313,13 +321,14 @@ def get_workout_details(user_id: int, workout_id: int):
         return meta, cursor.fetchall()
 
 
-def update_set(user_id: int, set_id: int, weight: float, reps: int, duration: int | None) -> bool:
-    """Corregge una serie. False se non esiste o non appartiene a un workout dell'utente."""
+def update_set(user_id: int, set_id: int, weight: float, reps: int, duration: int | None,
+               rir: int | None = None) -> bool:
+    """Corregge una serie (rir=None cancella il RIR). False se non esiste o non è dell'utente."""
     with get_connection() as conn:
         cursor = conn.execute(
-            """UPDATE sets SET weight = ?, reps = ?, duration_seconds = ?
+            """UPDATE sets SET weight = ?, reps = ?, duration_seconds = ?, rir = ?
                WHERE id = ? AND workout_id IN (SELECT id FROM workouts WHERE user_id = ?)""",
-            (weight, reps, duration, set_id, user_id)
+            (weight, reps, duration, rir, set_id, user_id)
         )
         return cursor.rowcount > 0
 
@@ -526,7 +535,7 @@ def get_last_exercise_performance(user_id: int, exercise_name: str) -> dict | No
 
         last_w_id, start_time = row
         cursor.execute("""
-            SELECT weight, reps, duration_seconds
+            SELECT weight, reps, duration_seconds, rir
             FROM sets
             WHERE workout_id = ? AND LOWER(TRIM(exercise_name)) = LOWER(TRIM(?))
             ORDER BY id ASC
@@ -535,5 +544,5 @@ def get_last_exercise_performance(user_id: int, exercise_name: str) -> dict | No
 
         return {
             "date": start_time[:10],
-            "sets": [{"weight": s[0], "reps": s[1], "duration": s[2]} for s in sets_data]
+            "sets": [{"weight": s[0], "reps": s[1], "duration": s[2], "rir": s[3]} for s in sets_data]
         }
