@@ -1,5 +1,6 @@
 """Account: utenti, sessioni, token monouso inviati per email, esportazione ed eliminazione dei dati."""
 import hashlib
+import json
 import sqlite3
 
 from src.auth import new_token
@@ -222,6 +223,7 @@ def export_user_data(user_id: int) -> dict:
         body_rows = conn.execute(
             "SELECT measured_on, weight_kg FROM body_weights WHERE user_id = ? ORDER BY measured_on", (user_id,)
         ).fetchall()
+        strength = conn.execute("SELECT strength_exercises FROM users WHERE id = ?", (user_id,)).fetchone()[0]
         workouts = []
         for w_id, start, end, split, active, notes in conn.execute(
             "SELECT id, start_time, end_time, split_name, is_active, notes FROM workouts WHERE user_id = ? ORDER BY id",
@@ -250,6 +252,7 @@ def export_user_data(user_id: int) -> dict:
             "created_at": user["created_at"],
             "email_verified": user["email_verified"],
             "marketing_opt_in": user["marketing_opt_in"],
+            "strength_exercises": json.loads(strength) if strength else [],
         },
         "routines": [
             {"name": r["name"], "notes": r["notes"], "exercises": r["exercises"]}

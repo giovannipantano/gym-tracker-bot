@@ -28,7 +28,14 @@ from src.auth import (
 )
 from src.catalog import MUSCLE_GROUPS
 from src.pages import render_index
-from src.progress import exercise_progress, routine_progress, routines_overview
+from src.progress import (
+    RELATIVE_COUNT,
+    exercise_progress,
+    personal_stats,
+    routine_progress,
+    routines_overview,
+    set_strength_exercises,
+)
 from src.database import (
     delete_last_exercise_sets,
     delete_set,
@@ -210,6 +217,10 @@ class SetEditReq(BaseModel):
     reps: int = Field(default=0, ge=0, le=1000)
     duration: int | None = Field(default=None, ge=1, le=86400)
     rir: int | None = Field(default=None, ge=0, le=10)   # facoltativo: reps in riserva prima del cedimento
+
+
+class StrengthExercisesReq(BaseModel):
+    exercises: list[str] = Field(max_length=RELATIVE_COUNT)     # vuoto = scelta automatica
 
 
 class BodyWeightReq(BaseModel):
@@ -754,6 +765,18 @@ def api_progress_exercise(
     user: dict = Depends(get_current_user),
 ):
     return exercise_progress(user["id"], name, days)
+
+
+@app.get("/api/progress/personal")
+def api_progress_personal(days: int = Query(default=30, ge=0, le=3650), user: dict = Depends(get_current_user)):
+    return personal_stats(user["id"], days)
+
+
+@app.put("/api/progress/strength-exercises")
+def api_set_strength_exercises(req: StrengthExercisesReq, user: dict = Depends(get_current_user)):
+    if not set_strength_exercises(user["id"], req.exercises):
+        raise HTTPException(status_code=400, detail="Scegli solo esercizi con i pesi che hai già registrato")
+    return {"status": "saved"}
 
 
 # Dati completi per il grafico (1RM, Volume, Max Weight)

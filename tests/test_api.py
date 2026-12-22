@@ -494,3 +494,17 @@ def test_progress_is_private(client):
     assert client.get("/api/progress/routines", headers=b).json()["routines"] == []
     assert client.get("/api/progress/routines/0", headers=b).json()["workouts"] == 0
     assert client.get("/api/progress/exercise?name=Panca", headers=b).json()["points"] == []
+
+
+def test_personal_stats_endpoints(client, logged):
+    _done_workout(client, logged)
+    client.post("/api/body-weight", headers=logged, json={"weight_kg": 80, "date": None})
+    data = client.get("/api/progress/personal", headers=logged).json()
+    assert data["days"] == 30 and data["current"]["sets"] == 3 and data["relative"]["exercises"][0]["name"] == "Panca"
+    url = "/api/progress/strength-exercises"
+    assert client.put(url, headers=logged, json={"exercises": ["Panca"]}).status_code == 200
+    assert client.get("/api/progress/personal", headers=logged).json()["relative"]["custom"] is True
+    assert client.put(url, headers=logged, json={"exercises": ["Inventato"]}).status_code == 400
+    assert client.put(url, headers=logged, json={"exercises": ["a", "b", "c", "d"]}).status_code == 422
+    assert client.put(url, json={"exercises": []}).status_code == 401
+    assert client.get("/api/progress/personal").status_code == 401

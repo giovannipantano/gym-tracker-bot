@@ -41,7 +41,8 @@ def init_db():
                 email_verified_at TIMESTAMP,
                 marketing_opt_in INTEGER NOT NULL DEFAULT 0,
                 marketing_consent_at TIMESTAMP,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                strength_exercises TEXT
             );
         """)
         cursor.execute("""
@@ -137,6 +138,11 @@ def init_db():
         # RIR (ripetizioni in riserva prima del cedimento): facoltativo, NULL = non inserito
         if "rir" not in set_cols:
             cursor.execute("ALTER TABLE sets ADD COLUMN rir INTEGER")
+
+        # Esercizi scelti per la «forza rispetto al peso» (elenco JSON); NULL = scelta automatica
+        cursor.execute("PRAGMA table_info(users)")
+        if "strength_exercises" not in [col[1] for col in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE users ADD COLUMN strength_exercises TEXT")
 
         cursor.execute("PRAGMA table_info(workouts)")
         workout_cols = [col[1] for col in cursor.fetchall()]

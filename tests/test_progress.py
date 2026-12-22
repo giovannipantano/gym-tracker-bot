@@ -1,7 +1,17 @@
 """Progressi per scheda e per esercizio (src/progress.py)."""
-from src import routines
-from src.database import end_active_workout, get_connection, log_sets_batch, start_new_workout
-from src.progress import _trend, exercise_progress, routine_progress, routines_overview
+from datetime import datetime, timedelta, timezone
+
+from src import routines, users
+from src.body import save_weight
+from src.database import end_active_workout, get_connection, init_db, log_sets_batch, start_new_workout
+from src.progress import (
+    _trend,
+    exercise_progress,
+    personal_stats,
+    routine_progress,
+    routines_overview,
+    set_strength_exercises,
+)
 
 
 def _routine(uid, name, *exercises):
@@ -167,3 +177,88 @@ def test_progress_is_isolated_between_users(make_user):
     assert routines_overview(b, 90) == {"days": 90, "routines": [], "free": None}
     assert routine_progress(b, 0, 90)["workouts"] == 0
     assert exercise_progress(b, "Panca", 0)["recent"] == []
+
+
+# --- Statistiche personali --------------------------------------------------------------
+def _today():
+    return datetime.now(timezone.utc).date()
+
+
+def _weight(uid, days_ago, kg):
+    save_weight(uid, kg, (_today() - timedelta(days=days_ago)).isoformat())
+
+
+def test_personal_summary_and_previous_period(make_user):
+    uid = make_user()
+    _workout(uid, 40, None, "Libero", {"Panca": [(100, 5)]})
+    _workout(uid, 5, None, "Libero", {"Panca": [(100, 5)] * 2}, minutes=30)
+    _workout(uid, 2, None, "Libero", {"Panca": [(100, 5)] * 2}, minutes=60 * 24)      # dimenticato aperto
+    data = personal_stats(uid, 30)
+    assert data["current"] == {"workouts": 2, "seconds": 1800, "volume": 2000, "sets": 4}
+    assert data["previous"]["workouts"] == 1 and data["previous"]["volume"] == 500
+    everything = personal_stats(uid, 0)
+    assert everything["previous"] is None and everything["current"]["workouts"] == 3
+
+
+def test_personal_weeks(make_user):
+    uid = make_user()
+    _workout(uid, 8, None, "Libero", {"Panca": [(100, 1)]})
+    _workout(uid, 1, None, "Libero", {"Panca": [(110, 1)]})
+    _workout(uid, 200, None, "Libero", {"Panca": [(150, 1)]})                         # fuori dalle 12 settimane
+    _weight(uid, 0, 80)
+    _weight(uid, 6, 82)
+    _weight(uid, -1, 81)                                                              # «domani» per il fuso orario
+    weeks = personal_stats(uid, 30)["weeks"]
+    assert len(weeks) == 12 and weeks[-1]["end"] == _today().isoformat()
+    assert [w["volume"] for w in weeks[-3:]] == [0, 100, 110] and weeks[-1]["workouts"] == 1
+    assert weeks[-1]["weight"] == 81 and weeks[-2]["weight"] is None
+    assert [w["strength"] for w in weeks[-3:]] == [None, 100, 110]
+
+
+def test_strength_index_ignores_new_exercises_and_light_days(make_user):
+    uid = make_user()
+    _workout(uid, 15, None, "Libero", {"Panca": [(100, 1)]})
+    _workout(uid, 8, None, "Libero", {"Panca": [(60, 1)], "Curl": [(20, 1)]})         # seduta leggera + esercizio nuovo
+    _workout(uid, 1, None, "Libero", {"Curl": [(22, 1)], "Plank": [{"weight": 0, "reps": 0, "duration": 60}]})
+    assert [w["strength"] for w in personal_stats(uid, 30)["weeks"][-3:]] == [100, 100, 104.9]   # radice di 1,00 * 1,10
+
+
+def test_relative_strength_automatic_and_custom(make_user):
+    uid = make_user()
+    _workout(uid, 200, None, "Libero", {"Stacco": [(200, 1)]})                        # vecchio: in fondo
+    _workout(uid, 3, None, "Libero", {"Squat": [(120, 1)], "Panca": [(100, 1)], "Curl": [(20, 1)], "Military": [(60, 1)],
+                                      "Plank": [{"weight": 0, "reps": 0, "duration": 60}]})
+    before = personal_stats(uid, 30)["relative"]
+    assert before["weight"] is None and before["exercises"][0]["ratio"] is None
+    _weight(uid, 2, 79)
+    _weight(uid, 0, 81)
+    data = personal_stats(uid, 30)["relative"]
+    assert data["weight"]["kg"] == 80 and data["custom"] is False
+    assert [(e["name"], e["ratio"]) for e in data["exercises"]] == [("Squat", 1.5), ("Panca", 1.25), ("Military", 0.75)]
+    assert [o["name"] for o in data["options"]] == ["Squat", "Panca", "Military", "Curl", "Stacco"]
+
+    assert set_strength_exercises(uid, ["curl", "Stacco"]) is True
+    data = personal_stats(uid, 30)["relative"]
+    assert data["custom"] is True and [e["name"] for e in data["exercises"]] == ["Curl", "Stacco"]
+    assert users.export_user_data(uid)["account"]["strength_exercises"] == ["curl", "Stacco"]
+    assert set_strength_exercises(uid, ["Plank"]) is False and set_strength_exercises(uid, ["Mai fatto"]) is False
+    assert set_strength_exercises(uid, []) is True
+    assert personal_stats(uid, 30)["relative"]["custom"] is False
+
+
+def test_personal_stats_are_isolated(make_user):
+    a, b = make_user(), make_user()
+    _workout(a, 3, None, "Libero", {"Panca": [(100, 1)]})
+    _weight(a, 0, 80)
+    assert set_strength_exercises(a, ["Panca"]) is True and set_strength_exercises(b, ["Panca"]) is False
+    data = personal_stats(b, 30)
+    assert data["current"]["workouts"] == 0 and data["relative"]["options"] == [] and data["relative"]["weight"] is None
+    assert all(w["weight"] is None and w["strength"] is None and w["volume"] == 0 for w in data["weeks"])
+
+
+def test_migration_adds_strength_exercises(make_user):
+    uid = make_user()
+    with get_connection() as conn:
+        conn.execute("ALTER TABLE users DROP COLUMN strength_exercises")
+    init_db()
+    assert personal_stats(uid, 30)["relative"]["custom"] is False
