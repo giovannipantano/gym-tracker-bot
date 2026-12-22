@@ -260,10 +260,9 @@
           </div>
           <div id="no-routines-card" class="hidden card space-y-3">
             <p class="text-sm font-semibold text-fg-2">Non hai ancora una scheda</p>
-            <p class="text-xs text-muted">Creane una tua, importala da un file CSV oppure parti dalle schede di esempio. Puoi comunque allenarti subito con l'allenamento libero.</p>
+            <p class="text-xs text-muted">Creane una tua o importala da un file CSV. Puoi comunque allenarti subito con l'allenamento libero.</p>
             <div class="flex gap-2">
               <button class="btn-secondary flex-1" onclick="switchTab('routines')">Vai alle schede</button>
-              <button class="btn-secondary flex-1" onclick="addTemplate()">Usa esempi</button>
             </div>
           </div>
           <div id="splits-grid" class="grid grid-cols-2 gap-3"></div>
@@ -442,7 +441,6 @@
         </div>
         <p class="touch-only text-[11px] text-faint">Scorri una scheda verso sinistra per eliminarla.</p>
         <div id="routines-list" class="space-y-3"></div>
-        <button class="btn-secondary w-full" onclick="addTemplate()">Aggiungi le schede di esempio (Push / Pull / Legs / Upper / Lower)</button>
       </section>
 
 
@@ -1654,13 +1652,6 @@
       if (!confirm(`Eliminare la scheda «${routine ? routine.name : ""}»? Gli allenamenti già registrati restano nello storico.`)) return;
       await api(`/api/routines/${id}`, { method: "DELETE" });
       await loadRoutines();
-    });
-
-    const addTemplate = guard(async () => {
-      const res = await post("/api/routines/template");
-      await loadRoutines();
-      toast(res.created.length ? `Aggiunte: ${res.created.join(", ")}` : "Le schede di esempio sono già presenti.", "ok");
-      if (currentTab === "workout") await refreshActiveWorkout();
     });
 
     // Importazione CSV
