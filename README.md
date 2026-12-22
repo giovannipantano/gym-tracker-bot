@@ -3,7 +3,7 @@
 App web (PWA, installabile su iPhone) per registrare gli allenamenti. Ogni persona ha il proprio account
 (email + password), le proprie schede e i propri dati. Backend FastAPI + SQLite.
 
-Funzioni: account con verifica email e recupero password · schede personali (editor, import CSV, schede di esempio)
+Funzioni: account con verifica email e recupero password · schede personali (editor, import CSV)
 · registrazione serie (peso × ripetizioni o secondi) · storico · progressi (1RM stimato, volume, carico massimo)
 · volume settimanale per gruppo muscolare · esportazione ed eliminazione dell'account · email di novità solo con consenso.
 
