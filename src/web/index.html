@@ -366,7 +366,7 @@
         <div id="progress-main" class="space-y-5">
         <div>
           <h2 class="text-2xl font-bold tracking-tight text-fg">Metriche & Progressi</h2>
-          <p class="text-xs text-muted mt-1">Build, schede, confronti e peso corporeo</p>
+          <p class="text-xs text-muted mt-1">Build, schede e statistiche personali</p>
         </div>
 
         <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs"></div>
@@ -391,30 +391,49 @@
           </div>
         </div>
 
-        <!-- Vista 2: confronto tra periodi -->
-        <div id="stats-compare" class="hidden space-y-5">
-          <div class="card space-y-3">
+        <!-- Vista 2: statistiche personali -->
+        <div id="stats-personal" class="hidden space-y-5">
+          <div class="space-y-3">
             <div class="flex justify-between items-center gap-2">
-              <span class="label" style="margin:0">Confronto</span>
-              <div id="compare-periods" class="seg flex p-0.5 rounded-xl text-[11px]"></div>
+              <h3 class="text-lg font-bold text-fg">Allenamento</h3>
+              <div id="ps-periods" class="seg flex p-0.5 rounded-xl text-xs shrink-0" style="white-space:nowrap"></div>
             </div>
-            <p id="compare-caption" class="text-[11px] text-muted"></p>
-            <div id="compare-table" class="space-y-1.5"></div>
+            <div id="ps-tiles" class="grid grid-cols-2 gap-3"></div>
           </div>
-        </div>
 
-        <!-- Vista 3: peso corporeo -->
-        <div id="stats-body" class="hidden space-y-5">
           <div class="card space-y-3">
-            <span class="label" style="margin:0">Peso corporeo</span>
+            <div>
+              <h3 class="text-lg font-bold text-fg">Peso corporeo</h3>
+              <div id="bw-summary" class="text-xs text-muted mt-1"></div>
+            </div>
             <div class="flex gap-2 items-center">
               <input id="bw-date" type="date" class="field" style="flex:1; min-width:0; padding:10px 12px; font-size:14px" aria-label="Data" />
               <input id="bw-input" type="text" inputmode="decimal" autocomplete="off" placeholder="kg" class="field" style="width:84px; padding:10px 12px; font-size:15px" aria-label="Peso in kg" />
               <button class="btn-primary" style="width:auto; padding:11px 16px" onclick="saveBodyWeight()">Salva</button>
             </div>
-            <div id="bw-summary" class="text-xs text-muted"></div>
-            <div id="bw-chart-wrap" style="position:relative; height:220px"><canvas id="weightChart"></canvas></div>
-            <div id="bw-list" class="space-y-1"></div>
+            <details id="bw-details">
+              <summary class="link" style="padding:8px 0; cursor:pointer">Ultime pesate</summary>
+              <div id="bw-list" class="space-y-1"></div>
+            </details>
+          </div>
+
+          <div class="card space-y-3">
+            <div>
+              <h3 class="text-lg font-bold text-fg">Peso e allenamento</h3>
+              <p class="text-xs text-muted mt-1">Ultime 12 settimane</p>
+            </div>
+            <div id="ps-metrics" class="seg flex p-1 rounded-2xl text-xs"></div>
+            <div id="ps-chart-wrap" style="position:relative; height:250px"><canvas id="weightChart"></canvas></div>
+            <p id="ps-text" class="text-sm text-fg-2 leading-relaxed"></p>
+          </div>
+
+          <div class="card space-y-3">
+            <div class="flex justify-between items-center gap-2">
+              <h3 class="text-lg font-bold text-fg">Forza rispetto al peso</h3>
+              <button type="button" id="ps-relative-edit" class="link shrink-0" style="padding:8px 0" onclick="openStrengthEditor()">Modifica</button>
+            </div>
+            <div id="ps-relative" class="space-y-3"></div>
+            <p id="ps-relative-note" class="text-xs text-muted leading-relaxed"></p>
           </div>
         </div>
         </div>
@@ -635,6 +654,22 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE: ESERCIZI DELLA FORZA RISPETTO AL PESO ==================== -->
+  <div id="strength-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
+    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
+      <div class="card space-y-3">
+        <h3 class="text-lg font-bold">Forza rispetto al peso</h3>
+        <p class="text-xs text-muted">Scegli fino a 3 esercizi. Con «Automatici» si usano i tre con l'1RM più alto degli ultimi 90 giorni.</p>
+        <div id="strength-options"></div>
+        <button class="btn-secondary w-full" onclick="saveStrengthExercises([])">Automatici</button>
+        <div class="flex gap-2">
+          <button class="btn-secondary flex-1" onclick="closeModal('strength-modal')">Annulla</button>
+          <button class="btn-primary" style="flex: 1" onclick="saveStrengthSelection()">Salva</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODALE: NOTE DELL'ALLENAMENTO (STORICO) ==================== -->
   <div id="notes-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
     <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
@@ -692,9 +727,11 @@
     let editingNotesWorkoutId = null;
     let timerStartMs = null;    // istante (ms) di inizio dell'allenamento in corso
     let timerInterval = null;
-    let statsView = "overview";   // overview | compare | body
+    let statsView = "overview";   // overview | personal
     let buildDays = 30;
-    let compareDays = 28;
+    let personalDays = 30;
+    let personalMetric = "volume";  // volume | strength | workouts
+    let personalData = null;
     let bodyWeights = [];
     let weightChart = null;
 
@@ -789,6 +826,7 @@
       historyCount = 0;
       stopTimer();
       bodyWeights = [];
+      personalData = null;
       if (weightChart) { weightChart.destroy(); weightChart = null; }
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
     }
@@ -1302,19 +1340,16 @@
       }">${esc(it.label)}</button>`).join("");
     }
 
-    const STATS_VIEWS = [{ value: "overview", label: "Panoramica" }, { value: "compare", label: "Confronto" }, { value: "body", label: "Peso" }];
+    const STATS_VIEWS = [{ value: "overview", label: "Panoramica" }, { value: "personal", label: "Personali" }];
     const PERIODS_SHORT = [{ value: 7, label: "7 gg" }, { value: 30, label: "30 gg" }, { value: 90, label: "90 gg" }];
-    const PERIODS_COMPARE = [{ value: 7, label: "7 gg" }, { value: 28, label: "4 sett." }, { value: 90, label: "3 mesi" }];
 
     async function switchStatsView(view) {
       statsView = view;
       $("stats-views").innerHTML = segmentedHtml(STATS_VIEWS, view, "switchStatsView");
       $("stats-overview").classList.toggle("hidden", view !== "overview");
-      $("stats-compare").classList.toggle("hidden", view !== "compare");
-      $("stats-body").classList.toggle("hidden", view !== "body");
+      $("stats-personal").classList.toggle("hidden", view !== "personal");
       if (view === "overview") { await Promise.all([loadBuild(), loadRoutineCards()]); }
-      if (view === "compare") await loadCompare();
-      if (view === "body") await loadBodyWeight();
+      if (view === "personal") await loadPersonal();
     }
 
     function fmtNum(n) { return Number(n).toLocaleString("it-IT", { maximumFractionDigits: 1 }); }
@@ -1397,64 +1432,180 @@
 
     function setBuildDays(days) { buildDays = days; loadBuild(); }
 
-    // ---- Confronto tra periodi ----
-    // Variazione percentuale con colore: verde se aumenta, ambra se diminuisce (senza giudicare: uno scarico è voluto)
-    function deltaHtml(cur, prev) {
-      if (cur === prev) return "<span class='text-faint'>–</span>";
-      if (prev === 0) return "<span class='text-good'>nuovo</span>";
-      const pct = Math.round((cur - prev) / prev * 100);
-      return cur > prev
-        ? `<span class="text-good">▲ ${pct}%</span>`
-        : `<span class="text-warn">▼ ${Math.abs(pct)}%</span>`;
+    // ---- Statistiche personali ----
+    const PERSONAL_METRICS = [{ value: "volume", label: "Volume" }, { value: "strength", label: "Forza" }, { value: "workouts", label: "Sedute" }];
+
+    const loadPersonal = guard(async () => {
+      const days = personalDays;
+      if (!$("bw-date").value) $("bw-date").value = todayLocal();
+      $("ps-periods").innerHTML = segmentedHtml(PERIODS_PROGRESS, days, "setPersonalDays");
+      const [stats, weights] = await Promise.all([api(`/api/progress/personal?days=${days}`), api("/api/body-weight")]);
+      if (days !== personalDays) return;   // nel frattempo è stato scelto un altro periodo
+      personalData = stats;
+      bodyWeights = weights;
+      renderPersonalTiles();
+      renderBodyWeight();
+      renderPersonalChart();
+      renderRelativeStrength();
+    });
+
+    function setPersonalDays(days) { personalDays = days; loadPersonal(); }
+    function setPersonalMetric(metric) { personalMetric = metric; renderPersonalChart(); }
+
+    function renderPersonalTiles() {
+      const { current: c, previous: p, days } = personalData;
+      const tile = (label, key, format, absolute) => {
+        let note = "da sempre";
+        let delta = "";
+        if (p) {
+          note = p.workouts ? `prima ${format(p[key])}` : "nessun dato prima";
+          const diff = c[key] - p[key];
+          if (p[key] > 0) {
+            const amount = absolute ? Math.abs(diff) : Math.round(Math.abs(diff) / p[key] * 100);
+            if (amount) delta = `<span class="${diff > 0 ? "text-good" : "text-warn"} font-semibold">${diff > 0 ? "+" : "−"}${amount}${absolute ? "" : "%"}</span>`;
+          }
+        }
+        return `<div class="bg-surface border border-line rounded-2xl" style="padding:14px; min-width:0">
+          <div class="text-xs text-muted">${esc(label)}</div>
+          <div class="text-xl font-bold text-fg mt-1 tabular-nums" style="white-space:nowrap">${esc(format(c[key]))}</div>
+          <div class="flex justify-between gap-2 text-xs mt-1"><span class="text-muted">${esc(note)}</span>${delta}</div></div>`;
+      };
+      const time = (s) => s > 0 ? fmtDuration(s).replace(/( h \d+) min/, "$1") : "–";   // «11 h 55»: più corto
+      $("ps-tiles").innerHTML = tile("Allenamenti", "workouts", fmtNum, true) + tile("Tempo", "seconds", time)
+        + tile("Volume", "volume", v => `${fmtNum(Math.round(v))} kg`) + tile("Serie", "sets", fmtNum);
     }
 
-    function compareRow(label, cur, prev, format = fmtNum) {
-      return `
-        <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center text-xs">
-          <span class="text-fg-3">${esc(label)}</span>
-          <span class="w-16 text-right font-semibold text-fg tabular-nums">${esc(format(cur))}</span>
-          <span class="w-16 text-right text-faint tabular-nums">${esc(format(prev))}</span>
-          <span class="w-16 text-right tabular-nums">${deltaHtml(cur, prev)}</span>
-        </div>`;
+    // Grafico: barre (o linea, per la forza) = allenamento; linea arancione = peso medio della settimana.
+    // Due scale diverse: il peso a sinistra, l'allenamento a destra.
+    function renderPersonalChart() {
+      const weeks = personalData.weeks, metric = personalMetric;
+      $("ps-metrics").innerHTML = segmentedHtml(PERSONAL_METRICS, metric, "setPersonalMetric");
+      $("ps-text").textContent = personalText(weeks, metric);
+      if (weightChart) { weightChart.destroy(); weightChart = null; }
+      const hasData = weeks.some(w => w.weight !== null || w.workouts > 0);
+      $("ps-chart-wrap").classList.toggle("hidden", !hasData);
+      if (!hasData || typeof Chart === "undefined") return;   // senza la libreria restano i testi
+
+      const colors = chartColors();
+      const kilos = weeks.map(w => w.weight).filter(v => v !== null);
+      const values = weeks.map(w => w[metric]);
+      const strength = metric === "strength";
+      const names = { volume: "Volume (kg)", strength: "Forza (inizio = 100)", workouts: "Sedute" };
+      const tick = { color: colors.tick, font: { size: 11 } };
+      const scales = {
+        x: { grid: { display: false, color: colors.grid }, ticks: { ...tick, maxTicksLimit: 5, maxRotation: 0 } },
+        // con le barre (che partono da zero) si lascia spazio in alto alla linea del peso
+        y1: strength
+          ? { position: "right", beginAtZero: false, grid: { color: colors.grid }, ticks: { ...tick, maxTicksLimit: 6 } }
+          : { position: "right", beginAtZero: true, suggestedMax: Math.max(1, ...values) * 1.6, grid: { color: colors.grid },
+              ticks: { ...tick, maxTicksLimit: 6, precision: 0, callback: v => metric === "volume" && v >= 1000 ? `${fmtNum(v / 1000)}k` : fmtNum(v) } }
+      };
+      const datasets = [{
+        type: strength ? "line" : "bar", label: names[metric], data: values, yAxisID: "y1", order: 2,
+        borderColor: "#0A84FF", borderWidth: strength ? 2.5 : 0, pointRadius: strength ? 2.5 : 0, spanGaps: true,
+        backgroundColor: strength ? "#0A84FF" : weeks.map((_, i) => i === weeks.length - 1 ? "#0A84FF" : "rgba(10, 132, 255, 0.45)"),
+        borderRadius: 4
+      }];
+      if (kilos.length) {
+        const lo = Math.min(...kilos), hi = Math.max(...kilos), range = Math.max(1, hi - lo);
+        scales.y = { position: "left", beginAtZero: false, suggestedMin: strength ? lo - range * 0.3 : lo - range * 1.2, suggestedMax: hi + range * 0.2,
+                     grid: { display: false, color: colors.grid }, ticks: { ...tick, color: TREND_COLOR, maxTicksLimit: 5, callback: v => fmtNum(v) } };
+        datasets.push({
+          type: "line", label: "Peso (kg)", data: weeks.map(w => w.weight), yAxisID: "y", order: 1, spanGaps: true,
+          borderColor: TREND_COLOR, backgroundColor: TREND_COLOR, borderWidth: 3, pointRadius: 2.5, tension: 0.3
+        });
+      }
+      weightChart = new Chart($("weightChart").getContext("2d"), {
+        type: "bar",
+        data: { labels: weeks.map(w => fmtDateShort(w.end)), datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "bottom", labels: { color: colors.legend, boxWidth: 12, boxHeight: 4, font: { size: 12 } } },
+            tooltip: { callbacks: { title: items => items.length ? `7 giorni fino al ${fmtDateIt(weeks[items[0].dataIndex].end)}` : "" } }
+          },
+          scales
+        }
+      });
     }
 
-    const fmtMinutes = (sec) => sec > 0 ? fmtDuration(sec) : "0";
+    // Frase che riassume il grafico. Descrive soltanto: aumentare o calare di peso non è né bene né male.
+    function personalText(weeks, metric) {
+      const parts = [];
+      const kilos = weeks.map(w => w.weight).filter(v => v !== null);
+      if (kilos.length > 1) {
+        const from = kilos[0], to = kilos[kilos.length - 1];
+        parts.push(from === to ? `Il peso è stabile a ${fmtNum(to)} kg.` : `Il peso è passato da ${fmtNum(from)} a ${fmtNum(to)} kg.`);
+      } else parts.push("Registra il peso con regolarità per vederlo insieme all'allenamento.");
 
-    const loadCompare = guard(async () => {
-      $("compare-periods").innerHTML = segmentedHtml(PERIODS_COMPARE, compareDays, "setCompareDays");
-      const data = await api(`/api/analytics/compare?days=${compareDays}`);
-      const c = data.current, p = data.previous;
-      $("compare-caption").textContent = `Ultimi ${data.days} giorni rispetto ai ${data.days} giorni precedenti.`;
-      const header = `
-        <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 text-[10px] uppercase font-bold text-faint tracking-wider">
-          <span></span><span class="w-16 text-right">Ora</span><span class="w-16 text-right">Prima</span><span class="w-16 text-right">Var.</span>
-        </div>`;
-      const muscleRows = Object.keys(c.muscles)
-        .filter(g => g !== "Altro" || c.muscles[g] > 0 || p.muscles[g] > 0)
-        .map(g => compareRow(g, c.muscles[g], p.muscles[g])).join("");
-      if (c.workouts === 0 && p.workouts === 0) {
-        $("compare-table").innerHTML = "<p class='text-faint text-xs'>Nessun allenamento in questi due periodi.</p>";
+      const signed = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtNum(Math.abs(v))}%`;
+      if (metric === "strength") {
+        const values = weeks.map(w => w.strength).filter(v => v !== null);
+        if (values.length > 1) parts.push(`La forza è a ${signed(values[values.length - 1] - 100)} dall'inizio, in media sui tuoi esercizi con i pesi.`);
+      } else if (metric === "workouts") {
+        const total = weeks.reduce((sum, w) => sum + w.workouts, 0);
+        parts.push(`In media ${fmtNum(total / weeks.length)} sedute a settimana.`);
+      } else {
+        const mean = list => list.reduce((sum, w) => sum + w.volume, 0) / list.length;
+        const before = mean(weeks.slice(0, 4)), now = mean(weeks.slice(-4));
+        if (before > 0) parts.push(`Il volume delle ultime 4 settimane è ${signed(Math.round((now - before) / before * 100))} rispetto alle prime 4.`);
+      }
+      return parts.join(" ");
+    }
+
+    // ---- Forza rispetto al peso ----
+    function renderRelativeStrength() {
+      const { weight, exercises, options, custom } = personalData.relative;
+      $("ps-relative-edit").classList.toggle("hidden", !options.length);
+      if (!exercises.length) {
+        $("ps-relative").innerHTML = "";
+        $("ps-relative-note").textContent = "Registra qualche serie con i pesi: qui vedrai quante volte il tuo peso riesci a sollevare.";
         return;
       }
-      $("compare-table").innerHTML = header
-        + compareRow("Allenamenti", c.workouts, p.workouts)
-        + compareRow("Giorni di allenamento", c.training_days, p.training_days)
-        + compareRow("Serie", c.sets, p.sets)
-        + compareRow("Volume (kg)", c.volume, p.volume)
-        + compareRow("Tempo in palestra", c.duration_seconds, p.duration_seconds, fmtMinutes)
-        + `<div class="pt-3 mt-2 border-t border-soft text-[10px] uppercase font-bold text-faint tracking-wider">Serie per gruppo muscolare</div>`
-        + muscleRows;
-    });
+      const max = Math.max(...exercises.map(e => e.value));
+      $("ps-relative").innerHTML = exercises.map(e => `
+        <div>
+          <div class="flex justify-between items-center gap-3">
+            <span class="text-sm font-semibold text-fg min-w-0 truncate">${esc(e.name)}</span>
+            <span class="shrink-0 tabular-nums"><span class="text-xs text-muted">${esc(fmtNum(e.value))} kg</span>${
+              e.ratio === null ? "" : `<span class="text-sm font-bold text-fg" style="margin-left:10px">${esc(e.ratio.toLocaleString("it-IT", { minimumFractionDigits: 2 }))}×</span>`}</span>
+          </div>
+          <div class="bg-surface-2 rounded-full overflow-hidden" style="height:6px; margin-top:7px"><div class="h-full rounded-full" style="background:var(--brand); width:${(e.value / max * 100).toFixed(1)}%"></div></div>
+        </div>`).join("");
+      $("ps-relative-note").textContent = weight
+        ? `1RM stimato diviso il tuo peso (${fmtNum(weight.kg)} kg, media 7 giorni al ${fmtDateIt(weight.date)}). ${custom ? "Esercizi scelti da te." : "Esercizi scelti in automatico."}`
+        : "Registra il tuo peso qui sopra per vedere il rapporto.";
+    }
 
-    function setCompareDays(days) { compareDays = days; loadCompare(); }
+    function openStrengthEditor() {
+      const { options, exercises, custom } = personalData.relative;
+      const selected = new Set(custom ? exercises.map(e => e.name) : []);
+      $("strength-options").innerHTML = options.map((o, i) => `
+        <label class="flex items-center gap-3 border-b border-soft" style="min-height:48px">
+          <input type="checkbox" class="w-5 h-5 accent-blue-500 shrink-0" value="${i}"${selected.has(o.name) ? " checked" : ""} onchange="limitStrengthSelection(this)" />
+          <span class="flex-1 min-w-0 text-sm text-fg truncate">${esc(o.name)}</span>
+          <span class="text-xs text-muted tabular-nums shrink-0">${esc(fmtNum(o.value))} kg</span>
+        </label>`).join("");
+      $("strength-modal").classList.remove("hidden");
+    }
+
+    const strengthChecked = () => [...$("strength-options").querySelectorAll("input:checked")];
+    function limitStrengthSelection(input) {
+      if (strengthChecked().length > 3) { input.checked = false; toast("Puoi scegliere al massimo 3 esercizi."); }
+    }
+    function saveStrengthSelection() {
+      const names = strengthChecked().map(input => personalData.relative.options[Number(input.value)].name);
+      if (!names.length) return toast("Scegli almeno un esercizio, oppure usa «Automatici».");
+      saveStrengthExercises(names);
+    }
+    const saveStrengthExercises = guard(async (names) => {
+      await api("/api/progress/strength-exercises", { method: "PUT", body: JSON.stringify({ exercises: names }) });
+      closeModal("strength-modal");
+      await loadPersonal();
+    });
 
     // ---- Peso corporeo ----
-    const loadBodyWeight = guard(async () => {
-      if (!$("bw-date").value) $("bw-date").value = todayLocal();
-      bodyWeights = await api("/api/body-weight");
-      renderBodyWeight();
-    });
-
     // Media mobile semplice su `days` giorni di CALENDARIO (non su N misurazioni): per ogni pesata, media
     // delle pesate dei `days` giorni che terminano in quella data. I giorni senza pesata non contano.
     // `list` è in ordine cronologico, con date "AAAA-MM-GG".
@@ -1474,11 +1625,12 @@
       const list = bodyWeights;
       const summary = $("bw-summary");
       if (!list.length) {
-        summary.textContent = "Nessuna misurazione: inserisci il tuo peso qui sopra.";
+        summary.textContent = "Nessuna misurazione: inserisci il tuo peso qui sotto.";
         $("bw-list").innerHTML = "";
-        if (weightChart) { weightChart.destroy(); weightChart = null; }
+        $("bw-details").classList.add("hidden");
         return;
       }
+      $("bw-details").classList.remove("hidden");
       const last = list[list.length - 1];
       const trend = movingAverage(list, TREND_DAYS);
       const lastTrend = trend[trend.length - 1];
@@ -1503,45 +1655,6 @@
             <button type="button" onclick='deleteBodyWeight(${JSON.stringify(w.date)})' class="text-danger-soft px-1" aria-label="Elimina misurazione">✕</button></span>
         </div></div>
       `).join("");
-
-      if (weightChart) { weightChart.destroy(); weightChart = null; }
-      if (typeof Chart === "undefined") return;   // libreria non caricata: restano riepilogo ed elenco
-      weightChart = new Chart($("weightChart").getContext("2d"), {
-        type: "line",
-        data: {
-          labels: list.map(w => fmtDateShort(w.date)),
-          datasets: [
-            {
-              // pesate giornaliere: punti, con una linea sottile e chiara che non copre la media
-              label: "Peso giornaliero",
-              data: list.map(w => w.weight_kg),
-              borderColor: "rgba(10, 132, 255, 0.35)", backgroundColor: "#0A84FF",
-              borderWidth: 1, pointBackgroundColor: "#0A84FF", pointBorderWidth: 0, pointRadius: 2.5,
-              fill: false, tension: 0, order: 2
-            },
-            {
-              label: `Media ${TREND_DAYS} giorni`,
-              data: trend,
-              borderColor: TREND_COLOR, backgroundColor: TREND_COLOR,
-              borderWidth: 3, pointRadius: 0, pointHoverRadius: 4, fill: false, tension: 0.35, order: 1
-            }
-          ]
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          interaction: { mode: "index", intersect: false },   // toccando il grafico si vedono peso e media di quel giorno
-          plugins: {
-            legend: {
-              display: true, position: "bottom",
-              labels: { color: chartColors().legend, boxWidth: 12, boxHeight: 3, font: { size: 11 } }
-            }
-          },
-          scales: {
-            x: { grid: { color: chartColors().grid }, ticks: { color: chartColors().tick, font: { size: 10 }, maxTicksLimit: 6 } },
-            y: { grid: { color: chartColors().grid }, ticks: { color: chartColors().tick, font: { size: 10 } } }
-          }
-        }
-      });
     }
 
     const saveBodyWeight = guard(async () => {
@@ -1549,14 +1662,14 @@
       if (isNaN(kg)) return toast("Inserisci il tuo peso in kg.");
       await post("/api/body-weight", { weight_kg: kg, date: $("bw-date").value || null });
       $("bw-input").value = "";
-      await loadBodyWeight();
+      await loadPersonal();
       toast("Peso salvato.", "ok");
     });
 
     const deleteBodyWeight = guard(async (date) => {
       if (!confirm(`Eliminare la misurazione del ${fmtDateIt(date)}?`)) return;
       await api(`/api/body-weight/${encodeURIComponent(date)}`, { method: "DELETE" });
-      await loadBodyWeight();
+      await loadPersonal();
     });
 
     // ============================ Progressi per scheda ============================
@@ -1973,8 +2086,10 @@
       const c = chartColors();
       [weightChart, chartInstance].filter(Boolean).forEach(ch => {
         if (!ch || !ch.options) return;
-        ch.options.scales.x.grid.color = c.grid; ch.options.scales.y.grid.color = c.grid;
-        ch.options.scales.x.ticks.color = c.tick; ch.options.scales.y.ticks.color = c.tick;
+        Object.values(ch.options.scales).forEach(scale => {
+          scale.grid.color = c.grid;
+          if (scale.ticks.color !== TREND_COLOR) scale.ticks.color = c.tick;   // l'asse del peso resta arancione
+        });
         if (ch.options.plugins.legend.labels) ch.options.plugins.legend.labels.color = c.legend;
         ch.update();
       });

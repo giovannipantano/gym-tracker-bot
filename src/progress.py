@@ -1,5 +1,5 @@
 """
-Progressi per scheda e per esercizio (tab Progressi).
+Progressi per scheda e per esercizio, e statistiche personali (tab Progressi).
 
 Come leggere i dati:
 - «titolari» sono gli esercizi che la scheda contiene ADESSO; tutto il resto che è stato registrato durante
@@ -7,9 +7,12 @@ Come leggere i dati:
 - valore e andamento di un esercizio tengono conto di TUTTE le schede in cui viene svolto.
 - contano solo gli allenamenti conclusi e con almeno una serie.
 """
+import json
+import math
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
+from src.body import list_weights
 from src.database import MAX_PLAUSIBLE_WORKOUT_SECONDS, get_connection
 from src.routines import list_routines
 
@@ -19,6 +22,10 @@ SPARK_POINTS = 12                 # punti dei mini grafici
 RECENT_SESSIONS = 5
 SUGGEST_AFTER = 3                 # volte dopo le quali un esercizio fuori scheda viene proposto come titolare
 FLAT_THRESHOLD = 0.01             # sotto l'1% di variazione l'andamento è «stabile»
+WEEKS = 12                        # settimane del grafico peso + allenamento
+STRENGTH_WINDOW_DAYS = 21         # finestra del livello di forza di un esercizio
+RELATIVE_COUNT = 3                # esercizi mostrati in «forza rispetto al peso»
+RELATIVE_WINDOW_DAYS = 90
 
 
 def _key(name: str) -> str:
@@ -272,3 +279,140 @@ def exercise_progress(user_id: int, name: str, days: int) -> dict:
         "avg_rir": round(sum(rirs) / len(rirs), 1) if rirs else None,
         "recent": recent,
     }
+
+# ---------------------------------------------------------------------------
+# Statistiche personali: riepilogo, ultime 12 settimane con il peso corporeo, forza rispetto al peso
+# ---------------------------------------------------------------------------
+
+def _summary(workouts: list[dict]) -> dict:
+    return {
+        "workouts": len(workouts),
+        "seconds": sum(w["seconds"] or 0 for w in workouts),
+        "volume": round(sum(map(_workout_volume, workouts)), 1),
+        "sets": sum(len(w["sets"]) for w in workouts),
+    }
+
+
+def _days_ago(iso: str, today: date) -> int:
+    # Mai negativo: nei fusi orari davanti a UTC la data di una pesata può essere già «domani»
+    return max(0, (today - date.fromisoformat(iso[:10])).days)
+
+
+def _strength_index(workouts: list[dict], today: date) -> list[float | None]:
+    """
+    Forza media settimana per settimana, con la prima settimana disponibile = 100.
+    Il livello di un esercizio in una settimana è il miglior 1RM stimato dei 21 giorni che finiscono in quella
+    settimana (una seduta leggera non conta come un calo). Tra una settimana e l'altra si fa la media (geometrica)
+    delle variazioni dei soli esercizi presenti in entrambe: aggiungerne uno nuovo non sposta l'indice.
+    """
+    window = WEEKS * 7 + STRENGTH_WINDOW_DAYS
+    recent = [w for w in workouts if _days_ago(w["start"], today) < window]
+    levels: list[dict[str, float]] = [{} for _ in range(WEEKS)]                 # indice 0 = settimana più vecchia
+    for key, sessions in _by_exercise(recent).items():
+        if _main_kind(sessions) != "kg":
+            continue
+        for point in _points(sessions, "kg"):
+            ago = _days_ago(point["date"], today)
+            for week in range(WEEKS):
+                end = (WEEKS - 1 - week) * 7
+                if end <= ago < end + STRENGTH_WINDOW_DAYS:
+                    levels[week][key] = max(levels[week].get(key, 0), point["value"])
+
+    index: list[float | None] = []
+    current = None
+    for week, level in enumerate(levels):
+        if current is None:
+            current = 100.0 if level else None
+        else:
+            common = [k for k in level if k in levels[week - 1]]
+            if common:
+                current *= math.exp(sum(math.log(level[k] / levels[week - 1][k]) for k in common) / len(common))
+        index.append(None if current is None else round(current, 1))
+    return index
+
+
+def _weekly(workouts: list[dict], weights: list[dict], today: date) -> list[dict]:
+    """Ultime 12 settimane, dalla più vecchia. Ogni «settimana» sono 7 giorni e l'ultima finisce oggi (è sempre intera)."""
+    strength = _strength_index(workouts, today)
+    result = []
+    for week in range(WEEKS):
+        end = (WEEKS - 1 - week) * 7
+        mine = [w for w in workouts if end <= _days_ago(w["start"], today) < end + 7]
+        kilos = [w["weight_kg"] for w in weights if end <= _days_ago(w["date"], today) < end + 7]
+        result.append({
+            "end": (today - timedelta(days=end)).isoformat(),
+            "volume": round(sum(map(_workout_volume, mine))),
+            "workouts": len(mine),
+            "strength": strength[week],
+            "weight": round(sum(kilos) / len(kilos), 1) if kilos else None,
+        })
+    return result
+
+
+def _saved_strength_exercises(user_id: int) -> list[str]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT strength_exercises FROM users WHERE id = ?", (user_id,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else []
+
+
+def _relative_strength(user_id: int, workouts: list[dict], weights: list[dict], today: date) -> dict:
+    """1RM stimato diviso il peso corporeo, per i tre esercizi scelti dall'utente o, se non ha scelto, per i più pesanti."""
+    levels = {}
+    for key, sessions in _by_exercise(workouts).items():
+        if _main_kind(sessions) != "kg":
+            continue
+        points = _points(sessions, "kg")
+        recent = [p for p in points if _days_ago(p["date"], today) < RELATIVE_WINDOW_DAYS]
+        levels[key] = {
+            "name": sessions[-1][1][-1]["name"], "recent": bool(recent),
+            "value": _trend([p["value"] for p in recent or points])["value"],
+        }
+    # Prima gli esercizi svolti di recente: un massimale di un anno fa non descrive la forza di oggi
+    options = sorted(levels.items(), key=lambda item: (not item[1]["recent"], -item[1]["value"]))
+    chosen = [_key(name) for name in _saved_strength_exercises(user_id)]
+    chosen = [key for key in chosen if key in levels]        # un esercizio può sparire (serie eliminate)
+    keys = chosen or [key for key, _ in options[:RELATIVE_COUNT]]
+
+    weight = None
+    if weights:
+        last = date.fromisoformat(weights[-1]["date"])
+        kilos = [w["weight_kg"] for w in weights if (last - date.fromisoformat(w["date"])).days < 7]
+        weight = {"kg": round(sum(kilos) / len(kilos), 1), "date": weights[-1]["date"]}
+    return {
+        "custom": bool(chosen),
+        "weight": weight,
+        "exercises": [
+            {"name": levels[k]["name"], "value": levels[k]["value"],
+             "ratio": round(levels[k]["value"] / weight["kg"], 2) if weight else None}
+            for k in keys
+        ],
+        "options": [{"name": o["name"], "value": o["value"]} for _, o in options],
+    }
+
+
+def personal_stats(user_id: int, days: int) -> dict:
+    everything = _load_workouts(user_id, list_routines(user_id))
+    weights = list_weights(user_id)
+    today = datetime.now(timezone.utc).date()
+    return {
+        "days": days,
+        "current": _summary(_between(everything, days)),
+        "previous": _summary(_between(everything, days, offset_days=days)) if days else None,
+        "weeks": _weekly(everything, weights, today),
+        "relative": _relative_strength(user_id, everything, weights, today),
+    }
+
+
+def set_strength_exercises(user_id: int, names: list[str]) -> bool:
+    """Salva gli esercizi della «forza rispetto al peso»; lista vuota = scelta automatica. False se uno non è valido."""
+    everything = _load_workouts(user_id, list_routines(user_id))
+    valid = {key for key, sessions in _by_exercise(everything).items() if _main_kind(sessions) == "kg"}
+    unique = {_key(name): " ".join(name.split()) for name in names}
+    if len(unique) > RELATIVE_COUNT or not unique.keys() <= valid:
+        return False
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE users SET strength_exercises = ? WHERE id = ?",
+            (json.dumps(list(unique.values()), ensure_ascii=False) if unique else None, user_id)
+        )
+    return True
