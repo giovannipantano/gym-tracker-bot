@@ -674,7 +674,7 @@
     let selectedExercise = "";
     let currentTab = "workout";
     let chartInstance = null;
-    let progressDays = 90;          // periodo delle pagine scheda/esercizio (0 = tutto)
+    let progressDays = 30;          // periodo delle pagine scheda/esercizio (0 = tutto)
     let progressRoutineId = null;   // scheda aperta nei progressi (0 = senza scheda)
     let progressRows = [];          // nomi degli esercizi elencati nella pagina della scheda
     let mainScroll = 0;             // posizione a cui tornare con «indietro»
@@ -1562,7 +1562,7 @@
     // ============================ Progressi per scheda ============================
     // Tre livelli: pulsanti-scheda (panoramica) → scheda → esercizio. Tornando indietro si ritrova la pagina
     // dov'era, senza ricaricarla. «Senza scheda» ha id 0. days = 0 significa «tutto».
-    const PERIODS_PROGRESS = [{ value: 30, label: "30 gg" }, { value: 90, label: "90 gg" }, { value: 0, label: "Tutto" }];
+    const PERIODS_PROGRESS = [{ value: 7, label: "7 gg" }, { value: 30, label: "30 gg" }, { value: 0, label: "Tutto" }];
     const EXERCISE_METRICS = [{ value: "value", label: "1RM" }, { value: "volume", label: "Volume" }, { value: "max_weight", label: "Peso max" }];
     const METRIC_NAMES = { kg: "1RM stimato", time: "Durata migliore", reps: "Ripetizioni migliori" };
     const OTHER_ROUTINE_COLORS = ["#FF9F0A", "#34C759", "#BF5AF2", "#FF375F", "#64D2FF"];
@@ -1599,7 +1599,7 @@
 
     // ---- Livello 1: pulsanti-scheda ----
     const loadRoutineCards = guard(async () => {
-      const data = await api("/api/progress/routines?days=90");
+      const data = await api("/api/progress/routines?days=30");
       const cards = data.routines.map(r => {
         const status = r.measured ? `${r.improving} su ${r.measured} in crescita` : (r.last_date ? "Ancora pochi dati" : "Mai svolta");
         return `
@@ -1618,7 +1618,7 @@
           <span class="text-xs text-muted">Ultima: ${esc(fmtDateShort(data.free.last_date))}</span>
         </button>` : "";
       $("routine-cards-note").textContent = data.routines.length
-        ? "Linea: volume di ogni seduta. Esercizi in crescita negli ultimi 90 giorni."
+        ? "Linea: volume di ogni seduta. Esercizi in crescita negli ultimi 30 giorni."
         : "Crea una scheda nella sezione Schede: qui vedrai i suoi progressi.";
     });
 
@@ -1657,7 +1657,7 @@
         <button type="button" onclick="openProgressExercise(${index})" class="w-full flex items-center gap-3 text-left border-b border-soft" style="padding:10px 0; min-height:60px">
           <span class="flex-1 min-w-0">
             <span class="block text-sm font-semibold text-fg truncate">${esc(e.name)}</span>
-            <span class="block text-xs text-muted mt-1">fatto ${Number(e.done)} su ${Number(workouts)}</span>
+            <span class="block text-xs text-muted mt-1">${workouts ? `fatto ${Number(e.done)} su ${Number(workouts)}` : "nessuna seduta nel periodo"}</span>
           </span>
           ${sparkSvg(e.points, color)}
           <span class="text-right shrink-0" style="width:74px">
