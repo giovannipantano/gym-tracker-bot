@@ -364,7 +364,7 @@
       <section id="tab-stats" class="hidden space-y-5">
         <div>
           <h2 class="text-2xl font-bold tracking-tight text-fg">Metriche & Progressi</h2>
-          <p class="text-xs text-muted mt-1">Equilibrio muscolare, confronti, sovraccarichi e peso corporeo</p>
+          <p class="text-xs text-muted mt-1">Build, confronti, sovraccarichi e peso corporeo</p>
         </div>
 
         <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs"></div>
@@ -373,11 +373,12 @@
         <div id="stats-overview" class="space-y-5">
           <div class="card space-y-3">
             <div class="flex justify-between items-center gap-2">
-              <span class="label" style="margin:0">Equilibrio muscolare</span>
-              <div id="balance-periods" class="seg flex p-0.5 rounded-xl text-[11px]"></div>
+              <h3 class="text-lg font-bold text-fg">Build</h3>
+              <div id="build-periods" class="seg flex p-0.5 rounded-xl text-[11px]" style="white-space:nowrap"></div>
             </div>
-            <div id="balance-bars" class="space-y-2"></div>
-            <p id="balance-note" class="text-[10px] text-faint"></p>
+            <div id="build-chart"></div>
+            <div id="build-legend" class="flex flex-wrap justify-center text-xs text-muted" style="gap:6px 18px"></div>
+            <p id="build-note" class="text-xs text-muted leading-relaxed"></p>
           </div>
 
         <div class="space-y-3">
@@ -657,7 +658,7 @@
     let timerStartMs = null;    // istante (ms) di inizio dell'allenamento in corso
     let timerInterval = null;
     let statsView = "overview";   // overview | compare | body
-    let balanceDays = 30;
+    let buildDays = 30;
     let compareDays = 28;
     let bodyWeights = [];
     let weightChart = null;
@@ -1286,7 +1287,7 @@
       $("stats-overview").classList.toggle("hidden", view !== "overview");
       $("stats-compare").classList.toggle("hidden", view !== "compare");
       $("stats-body").classList.toggle("hidden", view !== "body");
-      if (view === "overview") { loadExerciseList(); await loadMuscleBalance(); }
+      if (view === "overview") { loadExerciseList(); await loadBuild(); }
       if (view === "compare") await loadCompare();
       if (view === "body") await loadBodyWeight();
     }
@@ -1299,32 +1300,77 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }
 
-    // ---- Equilibrio muscolare ----
-    const loadMuscleBalance = guard(async () => {
-      $("balance-periods").innerHTML = segmentedHtml(PERIODS_SHORT, balanceDays, "setBalanceDays");
-      const data = await api(`/api/analytics/muscle-volume?days=${balanceDays}`);
-      const entries = Object.entries(data.sets).filter(([group, sets]) => group !== "Altro" || sets > 0);
-      const total = entries.reduce((sum, [, sets]) => sum + sets, 0);
-      const max = Math.max(1, ...entries.map(([, sets]) => sets));
-      if (total === 0) {
-        $("balance-bars").innerHTML = "<p class='text-faint text-xs'>Nessuna serie registrata in questo periodo.</p>";
-        $("balance-note").textContent = "";
+    // ---- Build: radar delle serie settimanali per gruppo muscolare ----
+    // Ordine degli assi, in senso orario dall'alto. «Altro» non è un muscolo: resta fuori dal grafico.
+    const BUILD_AXES = ["Petto", "Spalle", "Braccia", "Addome", "Gambe", "Dorso"];
+
+    // Disegna il radar. cur/prev = serie a settimana nell'ordine di BUILD_AXES; prev null = nessun confronto.
+    // La scala si adatta al valore più alto (non c'è un obiettivo). I colori sono variabili CSS: seguono il tema da soli.
+    function buildRadarSvg(cur, prev, highlighted) {
+      const cx = 170, cy = 150, R = 96;
+      const max = Math.max(1, ...cur, ...(prev || []));
+      const point = (i, r) => {
+        const angle = -Math.PI / 2 + i * 2 * Math.PI / BUILD_AXES.length;
+        return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+      };
+      const polygon = (radii, style) =>
+        `<polygon points="${radii.map((r, i) => point(i, r).map(v => v.toFixed(1)).join(",")).join(" ")}" style="${style}" />`;
+      const gridStyle = "fill:none; stroke:var(--chart-tick); stroke-opacity:.3";
+      const grid = [.25, .5, .75, 1].map(k => polygon(BUILD_AXES.map(() => R * k), gridStyle)).join("");
+      const spokes = BUILD_AXES.map((_, i) => {
+        const [x, y] = point(i, R);
+        return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" style="${gridStyle}" />`;
+      }).join("");
+      const before = prev ? polygon(prev.map(v => v / max * R), "fill:none; stroke:var(--muted); stroke-width:2; stroke-dasharray:5 5") : "";
+      const now = polygon(cur.map(v => v / max * R), "fill:var(--brand); fill-opacity:.28; stroke:var(--brand); stroke-width:3; stroke-linejoin:round");
+      const labels = BUILD_AXES.map((group, i) => {
+        const color = highlighted.has(group) ? "var(--warn)" : "var(--fg)";
+        const [px, py] = point(i, cur[i] / max * R);
+        const [x, y] = point(i, R + 16);
+        const anchor = Math.abs(x - cx) < 1 ? "middle" : (x > cx ? "start" : "end");
+        const top = y < cy - R ? y - 18 : (y > cy + R ? y + 6 : y - 3);
+        return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" style="fill:${highlighted.has(group) ? "var(--warn)" : "var(--brand)"}" />
+          <text x="${x.toFixed(1)}" y="${top.toFixed(1)}" text-anchor="${anchor}" style="fill:var(--muted); font-size:13px">${esc(group)}</text>
+          <text x="${x.toFixed(1)}" y="${(top + 17).toFixed(1)}" text-anchor="${anchor}" style="fill:${color}; font-size:15px; font-weight:700">${esc(fmtNum(cur[i]))}</text>`;
+      }).join("");
+      const description = BUILD_AXES.map((group, i) => `${group} ${fmtNum(cur[i])}`).join(", ");
+      return `<svg viewBox="0 0 340 300" role="img" aria-label="Serie a settimana: ${esc(description)}" style="display:block; width:100%; max-width:380px; margin:0 auto">${grid}${spokes}${before}${now}${labels}</svg>`;
+    }
+
+    const loadBuild = guard(async () => {
+      const days = buildDays;
+      $("build-periods").innerHTML = segmentedHtml(PERIODS_SHORT, days, "setBuildDays");
+      const data = await api(`/api/analytics/compare?days=${days}`);
+      if (days !== buildDays) return;   // nel frattempo è stato scelto un altro periodo
+      const perWeek = (muscles) => BUILD_AXES.map(group => (muscles[group] || 0) * 7 / days);
+      const cur = perWeek(data.current.muscles);
+      const prev = data.previous.sets > 0 ? perWeek(data.previous.muscles) : null;
+      const other = (data.current.muscles["Altro"] || 0) * 7 / days;
+      const otherNote = other > 0 ? `Altri esercizi, fuori dal grafico: ${fmtNum(other)} serie a settimana.` : "";
+
+      if (!cur.some(v => v > 0)) {
+        $("build-chart").innerHTML = "<p class='text-faint text-xs'>Nessuna serie registrata in questo periodo.</p>";
+        $("build-legend").innerHTML = "";
+        $("build-note").textContent = otherNote;
         return;
       }
-      $("balance-bars").innerHTML = entries.map(([group, sets]) => `
-        <div class="flex items-center gap-2 text-xs">
-          <span class="w-16 shrink-0 font-semibold ${sets === 0 ? "text-warn" : "text-fg-3"}">${esc(group)}</span>
-          <div class="flex-1 h-2.5 bg-surface-2 rounded-full overflow-hidden">
-            <div class="h-full bg-[#0A84FF] rounded-full" style="width:${Math.round(sets / max * 100)}%"></div>
-          </div>
-          <span class="w-24 shrink-0 text-right tabular-nums ${sets === 0 ? "text-warn" : "text-muted"}">${
-            sets === 0 ? "⚠ nessuna serie" : `${sets} · ${Math.round(sets / total * 100)}%`}</span>
-        </div>
-      `).join("");
-      $("balance-note").textContent = `Serie completate negli ultimi ${balanceDays} giorni. I gruppi senza serie sono evidenziati.`;
+
+      // In evidenza i cali di almeno una serie a settimana rispetto al periodo precedente, dal più grande
+      const drops = prev
+        ? BUILD_AXES.map((group, i) => ({ group, from: prev[i], to: cur[i] }))
+            .filter(d => d.from - d.to >= 1).sort((a, b) => (b.from - b.to) - (a.from - a.to))
+        : [];
+      $("build-chart").innerHTML = buildRadarSvg(cur, prev, new Set(drops.map(d => d.group)));
+
+      const key = (style, text) => `<span class="flex items-center gap-2"><svg width="22" height="4" aria-hidden="true"><line x1="0" y1="2" x2="22" y2="2" style="stroke-width:3; ${style}" /></svg>${esc(text)}</span>`;
+      $("build-legend").innerHTML = key("stroke:var(--brand)", `Ultimi ${days} giorni`)
+        + (prev ? key("stroke:var(--muted); stroke-dasharray:5 3", `${days} giorni prima`) : "");
+      const dropNote = drops.length
+        ? `In calo: ${drops.map(d => `${d.group} (da ${fmtNum(d.from)} a ${fmtNum(d.to)})`).join(", ")}.` : "";
+      $("build-note").textContent = ["Media di serie a settimana.", dropNote, otherNote].filter(Boolean).join(" ");
     });
 
-    function setBalanceDays(days) { balanceDays = days; loadMuscleBalance(); }
+    function setBuildDays(days) { buildDays = days; loadBuild(); }
 
     // ---- Confronto tra periodi ----
     // Variazione percentuale con colore: verde se aumenta, ambra se diminuisce (senza giudicare: uno scarico è voluto)
