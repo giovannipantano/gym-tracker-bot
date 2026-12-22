@@ -28,6 +28,7 @@ from src.auth import (
 )
 from src.catalog import MUSCLE_GROUPS
 from src.pages import render_index
+from src.progress import exercise_progress, routine_progress, routines_overview
 from src.database import (
     delete_last_exercise_sets,
     delete_set,
@@ -728,6 +729,31 @@ def api_compare_periods(days: int = Query(default=28, ge=1, le=365), user: dict 
         "current": {**get_period_summary(uid, days), "muscles": get_muscle_volume(uid, days)},
         "previous": {**get_period_summary(uid, days, offset_days=days), "muscles": get_muscle_volume(uid, days, offset_days=days)},
     }
+
+
+# --- Progressi per scheda e per esercizio. days = 0 significa «tutto» ---------------
+@app.get("/api/progress/routines")
+def api_progress_overview(days: int = Query(default=90, ge=0, le=3650), user: dict = Depends(get_current_user)):
+    return routines_overview(user["id"], days)
+
+
+# routine_id = 0: allenamenti senza scheda
+@app.get("/api/progress/routines/{routine_id}")
+def api_progress_routine(routine_id: int, days: int = Query(default=90, ge=0, le=3650), user: dict = Depends(get_current_user)):
+    data = routine_progress(user["id"], routine_id, days)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Scheda non trovata")
+    return data
+
+
+# Il nome è un parametro (non parte del percorso): può contenere anche «/»
+@app.get("/api/progress/exercise")
+def api_progress_exercise(
+    name: str = Query(min_length=1, max_length=100),
+    days: int = Query(default=90, ge=0, le=3650),
+    user: dict = Depends(get_current_user),
+):
+    return exercise_progress(user["id"], name, days)
 
 
 # Dati completi per il grafico (1RM, Volume, Max Weight)

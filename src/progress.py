@@ -1,0 +1,274 @@
+"""
+Progressi per scheda e per esercizio (tab Progressi).
+
+Come leggere i dati:
+- «titolari» sono gli esercizi che la scheda contiene ADESSO; tutto il resto che è stato registrato durante
+  gli allenamenti di quella scheda è «fuori scheda» (anche un esercizio tolto dalla scheda in seguito).
+- valore e andamento di un esercizio tengono conto di TUTTE le schede in cui viene svolto.
+- contano solo gli allenamenti conclusi e con almeno una serie.
+"""
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+from src.database import MAX_PLAUSIBLE_WORKOUT_SECONDS, get_connection
+from src.routines import list_routines
+
+NO_ROUTINE = 0                    # id convenzionale degli allenamenti senza scheda (liberi o di schede eliminate)
+NO_ROUTINE_NAME = "Senza scheda"
+SPARK_POINTS = 12                 # punti dei mini grafici
+RECENT_SESSIONS = 5
+SUGGEST_AFTER = 3                 # volte dopo le quali un esercizio fuori scheda viene proposto come titolare
+FLAT_THRESHOLD = 0.01             # sotto l'1% di variazione l'andamento è «stabile»
+
+
+def _key(name: str) -> str:
+    """Stesso esercizio anche se cambiano maiuscole o spazi."""
+    return " ".join(name.split()).casefold()
+
+
+def _load_workouts(user_id: int, routines: list[dict]) -> list[dict]:
+    """Allenamenti conclusi dell'utente, dal più vecchio, ciascuno con le sue serie e la sua scheda."""
+    ids = {r["id"] for r in routines}
+    by_name = {_key(r["name"]): r["id"] for r in routines}
+    with get_connection() as conn:
+        rows = conn.execute("""
+            SELECT id, start_time, routine_id, split_name,
+                   CAST(strftime('%s', end_time) AS INTEGER) - CAST(strftime('%s', start_time) AS INTEGER)
+            FROM workouts
+            WHERE user_id = ? AND is_active = 0
+            ORDER BY start_time, id
+        """, (user_id,)).fetchall()
+        set_rows = conn.execute("""
+            SELECT s.workout_id, s.exercise_name, s.weight, s.reps, s.duration_seconds, s.rir
+            FROM sets s JOIN workouts w ON w.id = s.workout_id
+            WHERE w.user_id = ? AND w.is_active = 0
+            ORDER BY s.id
+        """, (user_id,)).fetchall()
+
+    sets_by_workout: dict[int, list[dict]] = {}
+    for workout_id, name, weight, reps, duration, rir in set_rows:
+        sets_by_workout.setdefault(workout_id, []).append({
+            "name": " ".join(name.split()), "weight": weight or 0, "reps": reps or 0, "duration": duration, "rir": rir,
+        })
+
+    workouts = []
+    for workout_id, start, routine_id, split, seconds in rows:
+        if workout_id not in sets_by_workout:
+            continue
+        if routine_id not in ids:
+            # Allenamenti della vecchia versione (o di una scheda poi ricreata): vale il nome della scheda
+            routine_id = by_name.get(_key(split), NO_ROUTINE)
+        if seconds is not None and not 0 <= seconds <= MAX_PLAUSIBLE_WORKOUT_SECONDS:
+            seconds = None        # allenamento dimenticato aperto: durata senza significato
+        workouts.append({
+            "start": start, "routine_id": routine_id, "seconds": seconds, "sets": sets_by_workout[workout_id],
+        })
+    return workouts
+
+
+def _between(workouts: list[dict], days: int, offset_days: int = 0) -> list[dict]:
+    """Allenamenti nella finestra (adesso - offset - days, adesso - offset]. days = 0: tutti."""
+    if not days:
+        return workouts
+    now = datetime.now(timezone.utc)
+    start, end = ((now - timedelta(days=d)).strftime("%Y-%m-%d %H:%M:%S") for d in (days + offset_days, offset_days))
+    return [w for w in workouts if start < w["start"] <= end]
+
+
+def _by_exercise(workouts: list[dict]) -> dict[str, list[tuple[dict, list[dict]]]]:
+    """Per ogni esercizio, le coppie (allenamento, serie di quell'esercizio) in ordine cronologico."""
+    result: dict[str, list] = {}
+    for workout in workouts:
+        grouped: dict[str, list[dict]] = {}
+        for s in workout["sets"]:
+            grouped.setdefault(_key(s["name"]), []).append(s)
+        for key, sets in grouped.items():
+            result.setdefault(key, []).append((workout, sets))
+    return result
+
+
+def _set_kind(s: dict) -> str:
+    if s["duration"] is not None:
+        return "time"
+    return "kg" if s["weight"] > 0 else "reps"
+
+
+def _main_kind(sessions: list) -> str:
+    """
+    Unità dell'esercizio: kg (1RM stimato), secondi o ripetizioni. Chi mescola serie a corpo libero e zavorrate
+    ha due unità non confrontabili: si usa quella con più serie e le altre restano fuori dal grafico.
+    """
+    counts = Counter(_set_kind(s) for _, sets in sessions for s in sets)
+    return max(("kg", "time", "reps"), key=lambda kind: counts[kind])   # a parità vince la prima
+
+
+def _set_value(s: dict, kind: str) -> float:
+    if kind == "time":
+        return s["duration"]
+    if kind == "reps":
+        return s["reps"]
+    # Epley, come nel resto dell'app: a 1 ripetizione il massimale coincide con il carico
+    return s["weight"] if s["reps"] <= 1 else round(s["weight"] * (1 + s["reps"] / 30), 1)
+
+
+def _points(sessions: list, kind: str) -> list[dict]:
+    points = []
+    for workout, sets in sessions:
+        useful = [s for s in sets if _set_kind(s) == kind]
+        if not useful:
+            continue
+        points.append({
+            "date": workout["start"][:10],
+            "routine_id": workout["routine_id"],
+            "value": max(_set_value(s, kind) for s in useful),
+            "volume": round(sum(s["weight"] * s["reps"] for s in useful), 1),
+            "max_weight": max(s["weight"] for s in useful),
+        })
+    return points
+
+
+def _trend(values: list[float]) -> dict:
+    """
+    Livello attuale e variazione nel periodo. Il livello è il MIGLIORE delle ultime 3 volte e si confronta con il
+    migliore delle prime 3 (meno, se le volte sono poche): una seduta leggera o storta non sembra così un calo.
+    """
+    if len(values) < 2:
+        return {"value": values[-1] if values else None, "delta": None, "direction": None}
+    n = min(3, len(values) // 2)
+    before, now = max(values[:n]), max(values[-n:])
+    delta = round(now - before, 1)
+    if delta == 0 or abs(delta) < FLAT_THRESHOLD * before:
+        return {"value": now, "delta": 0, "direction": "flat"}
+    return {"value": now, "delta": delta, "direction": "up" if delta > 0 else "down"}
+
+
+def _exercise_summary(name: str, sessions: list) -> dict:
+    kind = _main_kind(sessions)
+    values = [p["value"] for p in _points(sessions, kind)]
+    return {
+        "name": name, "kind": kind, "points": values[-SPARK_POINTS:], **_trend(values),
+    }
+
+
+def _workout_volume(workout: dict) -> float:
+    return sum(s["weight"] * s["reps"] for s in workout["sets"])
+
+
+def _titular(routine: dict) -> dict[str, str]:
+    """Esercizi della scheda, senza doppioni e nell'ordine della scheda: chiave -> nome."""
+    result: dict[str, str] = {}
+    for exercise in routine["exercises"]:
+        result.setdefault(_key(exercise["name"]), exercise["name"])
+    return result
+
+
+def routines_overview(user_id: int, days: int) -> dict:
+    """Una riga per scheda (nell'ordine delle schede) più, se esistono, gli allenamenti senza scheda."""
+    routines = list_routines(user_id)
+    everything = _load_workouts(user_id, routines)
+    period = _between(everything, days)
+    exercises = _by_exercise(period)
+
+    result = []
+    for routine in routines:
+        directions = [
+            _exercise_summary(name, exercises[key])["direction"]
+            for key, name in _titular(routine).items() if key in exercises
+        ]
+        measured = [d for d in directions if d is not None]
+        ever = [w for w in everything if w["routine_id"] == routine["id"]]
+        mine = [w for w in period if w["routine_id"] == routine["id"]]
+        result.append({
+            "id": routine["id"], "name": routine["name"], "workouts": len(mine),
+            "last_date": ever[-1]["start"][:10] if ever else None,
+            "improving": measured.count("up"), "measured": len(measured),
+            "points": [round(_workout_volume(w), 1) for w in mine][-SPARK_POINTS:],
+        })
+
+    free_ever = [w for w in everything if w["routine_id"] == NO_ROUTINE]
+    free = None
+    if free_ever:
+        free = {
+            "id": NO_ROUTINE, "name": NO_ROUTINE_NAME, "last_date": free_ever[-1]["start"][:10],
+            "workouts": sum(w["routine_id"] == NO_ROUTINE for w in period),
+        }
+    return {"days": days, "routines": result, "free": free}
+
+
+def routine_progress(user_id: int, routine_id: int, days: int) -> dict | None:
+    """Statistiche di una scheda e dei suoi esercizi. None se la scheda non è dell'utente."""
+    routines = list_routines(user_id)
+    routine = next((r for r in routines if r["id"] == routine_id), None)
+    if routine is None and routine_id != NO_ROUTINE:
+        return None
+
+    everything = _load_workouts(user_id, routines)
+    period = _between(everything, days)
+    mine = [w for w in period if w["routine_id"] == routine_id]
+    exercises = _by_exercise(period)          # tutte le schede: per valori e andamento
+    here = _by_exercise(mine)                 # solo questa scheda: per «fatto N su M»
+    last = _by_exercise(mine[-1:])
+
+    titular = _titular(routine) if routine else {}
+    main = [
+        {**_exercise_summary(name, exercises.get(key, [])), "done": len(here.get(key, []))}
+        for key, name in titular.items()
+    ]
+    extra = [
+        {
+            **_exercise_summary(sessions[-1][1][-1]["name"], exercises[key]), "done": len(sessions),
+            "suggested": routine is not None and len(sessions) >= SUGGEST_AFTER and key in last,
+        }
+        for key, sessions in here.items() if key not in titular
+    ]
+    extra.sort(key=lambda e: (-e["done"], e["name"].casefold()))
+
+    def average_volume(workouts):
+        return sum(map(_workout_volume, workouts)) / len(workouts) if workouts else 0
+
+    before = [w for w in _between(everything, days, offset_days=days) if w["routine_id"] == routine_id] if days else []
+    volume, volume_before = average_volume(mine), average_volume(before)
+    durations = [w["seconds"] for w in mine if w["seconds"] is not None]
+    return {
+        "id": routine_id, "name": routine["name"] if routine else NO_ROUTINE_NAME, "days": days,
+        "workouts": len(mine),
+        "avg_volume": round(volume),
+        "volume_change": round((volume - volume_before) / volume_before * 100) if mine and volume_before else None,
+        "avg_seconds": round(sum(durations) / len(durations)) if durations else None,
+        "exercises": main, "extra": extra,
+    }
+
+
+def exercise_progress(user_id: int, name: str, days: int) -> dict:
+    """Andamento di un esercizio in tutte le schede, record di sempre e ultime volte."""
+    routines = list_routines(user_id)
+    names = {r["id"]: r["name"] for r in routines}
+    everything = _load_workouts(user_id, routines)
+    key = _key(name)
+    ever = _by_exercise(everything).get(key, [])
+    sessions = _by_exercise(_between(everything, days)).get(key, [])
+    kind = _main_kind(sessions or ever)
+
+    points = [{**p, "routine": names.get(p["routine_id"], NO_ROUTINE_NAME)} for p in _points(sessions, kind)]
+    ever_points = _points(ever, kind)
+    record = max(ever_points, key=lambda p: p["value"], default=None)       # a parità, la prima volta
+    heaviest = max((s for _, sets in ever for s in sets if s["weight"] > 0),
+                   key=lambda s: (s["weight"], s["reps"]), default=None)
+    rirs = [s["rir"] for _, sets in sessions for s in sets if s["rir"] is not None]   # 0 è un valore valido
+
+    recent = []
+    for workout, sets in reversed(sessions[-RECENT_SESSIONS:]):
+        values = [_set_value(s, kind) for s in sets if _set_kind(s) == kind]
+        recent.append({
+            "date": workout["start"][:10], "routine": names.get(workout["routine_id"], NO_ROUTINE_NAME),
+            "value": max(values) if values else None,
+            "sets": [{k: s[k] for k in ("weight", "reps", "duration", "rir")} for s in sets],
+        })
+    return {
+        "name": " ".join(name.split()), "kind": kind, "days": days, "points": points,
+        **_trend([p["value"] for p in points]),
+        "record": {"value": record["value"], "date": record["date"]} if record else None,
+        "max_weight": {k: heaviest[k] for k in ("weight", "reps", "duration")} if heaviest else None,
+        "avg_rir": round(sum(rirs) / len(rirs), 1) if rirs else None,
+        "recent": recent,
+    }

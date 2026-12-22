@@ -461,3 +461,36 @@ def test_access_log_records_user_id_but_no_secrets(client, caplog):
     assert any(f"GET /api/routines -> 200" in l and f"uid={uid}" in l for l in lines)
     assert any("GET /api/routines -> 401" in l and "uid=-" in l for l in lines)
     assert not any(token in l or "mario@example.com" in l for l in lines)
+
+
+# --- Progressi per scheda ------------------------------------------------------------
+def test_progress_endpoints(client, logged):
+    exercise = {"name": "Panca", "muscle_group": "Petto", "note": ""}
+    rid = client.post("/api/routines", headers=logged, json={"name": "Push", "notes": "", "exercises": [exercise]}).json()["id"]
+    client.post("/api/workout/start", headers=logged, json={"routine_id": rid})
+    for name in ("Panca", "Croci/cavi"):
+        client.post("/api/workout/sets", headers=logged, json={"exercise": name, "sets": [{"weight": 80, "reps": 5}]})
+    client.post("/api/workout/end", headers=logged)
+
+    overview = client.get("/api/progress/routines", headers=logged).json()
+    assert overview["days"] == 90 and overview["routines"][0]["name"] == "Push" and overview["routines"][0]["workouts"] == 1
+    detail = client.get(f"/api/progress/routines/{rid}?days=30", headers=logged).json()
+    assert detail["exercises"][0]["name"] == "Panca" and detail["extra"][0]["name"] == "Croci/cavi"
+    exercise = client.get("/api/progress/exercise", params={"name": "Croci/cavi", "days": 0}, headers=logged).json()
+    assert len(exercise["points"]) == 1 and exercise["points"][0]["routine"] == "Push"
+
+    assert client.get("/api/progress/routines/999", headers=logged).status_code == 404
+    assert client.get("/api/progress/routines?days=-1", headers=logged).status_code == 422
+    assert client.get("/api/progress/exercise", headers=logged).status_code == 422
+    assert client.get("/api/progress/routines").status_code == 401
+
+
+def test_progress_is_private(client):
+    a = auth(register(client, "a@example.com").json()["token"])
+    b = auth(register(client, "b@example.com").json()["token"])
+    rid = client.post("/api/routines", headers=a, json={"name": "Push", "notes": "", "exercises": [{"name": "Panca", "muscle_group": "Petto", "note": ""}]}).json()["id"]
+    _done_workout(client, a)
+    assert client.get(f"/api/progress/routines/{rid}", headers=b).status_code == 404
+    assert client.get("/api/progress/routines", headers=b).json()["routines"] == []
+    assert client.get("/api/progress/routines/0", headers=b).json()["workouts"] == 0
+    assert client.get("/api/progress/exercise?name=Panca", headers=b).json()["points"] == []

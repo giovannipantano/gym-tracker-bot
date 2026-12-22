@@ -106,6 +106,7 @@
     .text-danger { color: var(--danger); } .text-danger-soft { color: var(--danger-soft); }
     .text-warn { color: var(--warn); } .text-good { color: var(--good); }
     .border-line { border-color: var(--line); } .border-soft { border-color: var(--soft); } .border-mid { border-color: var(--mid); }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ph-faint::placeholder { color: var(--faint); }
 
     /* Scorri per eliminare: lo strato rosso sta sotto il contenuto, che scorre a sinistra */
@@ -361,10 +362,11 @@
 
 
       <!-- ==================== TAB 3: ANALYTICS & 1RM ==================== -->
-      <section id="tab-stats" class="hidden space-y-5">
+      <section id="tab-stats" class="hidden">
+        <div id="progress-main" class="space-y-5">
         <div>
           <h2 class="text-2xl font-bold tracking-tight text-fg">Metriche & Progressi</h2>
-          <p class="text-xs text-muted mt-1">Build, confronti, sovraccarichi e peso corporeo</p>
+          <p class="text-xs text-muted mt-1">Build, schede, confronti e peso corporeo</p>
         </div>
 
         <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs"></div>
@@ -381,24 +383,12 @@
             <p id="build-note" class="text-xs text-muted leading-relaxed"></p>
           </div>
 
-        <div class="space-y-3">
-          <div class="flex gap-2">
-            <select id="stat-ex-select" class="flex-1 bg-surface border border-line rounded-2xl p-3 text-xs font-medium text-fg focus:outline-none focus:border-blue-500">
-              <option value="">Seleziona un esercizio...</option>
-            </select>
-            <button onclick="loadChartFromSelect()" class="bg-[#0A84FF] active:bg-blue-600 px-5 rounded-2xl font-bold text-xs text-fg transition active:scale-95">Mostra</button>
+          <div class="space-y-3">
+            <h3 class="text-lg font-bold text-fg">Per scheda</h3>
+            <div id="routine-cards" class="grid grid-cols-2 gap-3"></div>
+            <div id="routine-cards-free"></div>
+            <p id="routine-cards-note" class="text-xs text-muted"></p>
           </div>
-
-          <div class="seg flex p-1 rounded-2xl text-xs">
-            <button onclick="setChartMetric('1rm')" id="btn-m-1rm" class="flex-1 py-1.5 rounded-xl font-bold seg-on transition">1RM</button>
-            <button onclick="setChartMetric('volume')" id="btn-m-volume" class="flex-1 py-1.5 rounded-xl font-medium text-muted transition">Volume (kg)</button>
-            <button onclick="setChartMetric('max_weight')" id="btn-m-max_weight" class="flex-1 py-1.5 rounded-xl font-medium text-muted transition">Max Peso</button>
-          </div>
-
-          <div class="bg-surface p-4 rounded-3xl border border-line">
-            <canvas id="progressionChart" height="230"></canvas>
-          </div>
-        </div>
         </div>
 
         <!-- Vista 2: confronto tra periodi -->
@@ -425,6 +415,46 @@
             <div id="bw-summary" class="text-xs text-muted"></div>
             <div id="bw-chart-wrap" style="position:relative; height:220px"><canvas id="weightChart"></canvas></div>
             <div id="bw-list" class="space-y-1"></div>
+          </div>
+        </div>
+        </div>
+
+        <!-- Progressi di una scheda -->
+        <div id="progress-routine" class="hidden space-y-4">
+          <button type="button" onclick="backToProgress()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Progressi</button>
+          <div class="flex justify-between items-center gap-3">
+            <h2 id="pr-name" class="text-2xl font-bold tracking-tight text-fg min-w-0" style="overflow-wrap:anywhere"></h2>
+            <div id="pr-periods" class="seg flex p-0.5 rounded-xl text-xs shrink-0" style="white-space:nowrap"></div>
+          </div>
+          <div id="pr-stats" class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+          <div id="pr-main">
+            <h3 class="text-base font-bold text-fg">In scheda</h3>
+            <div id="pr-main-list"></div>
+          </div>
+          <div id="pr-extra" class="card">
+            <h3 id="pr-extra-title" class="text-base font-bold text-fg"></h3>
+            <p id="pr-extra-note" class="text-xs text-muted mt-1"></p>
+            <div id="pr-extra-list"></div>
+          </div>
+          <p id="pr-note" class="text-xs text-muted leading-relaxed"></p>
+        </div>
+
+        <!-- Progressi di un esercizio -->
+        <div id="progress-exercise" class="hidden space-y-4">
+          <button type="button" id="pe-back" onclick="backToRoutine()" class="link" style="font-size:15px; padding:10px 12px 10px 0"></button>
+          <div>
+            <h2 id="pe-name" class="text-2xl font-bold tracking-tight text-fg"></h2>
+            <p id="pe-trend" class="text-sm mt-1"></p>
+          </div>
+          <div id="pe-metrics" class="seg flex p-1 rounded-2xl text-xs"></div>
+          <div id="pe-chart-card" class="card space-y-3">
+            <span id="pe-chart-title" class="text-xs text-muted"></span>
+            <div style="position:relative; height:240px"><canvas id="progressionChart"></canvas></div>
+          </div>
+          <div id="pe-stats" class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+          <div>
+            <h3 class="text-base font-bold text-fg">Ultime volte</h3>
+            <div id="pe-recent"></div>
           </div>
         </div>
       </section>
@@ -644,8 +674,13 @@
     let selectedExercise = "";
     let currentTab = "workout";
     let chartInstance = null;
-    let currentMetric = "1rm";
-    let currentProgressionData = [];
+    let progressDays = 90;          // periodo delle pagine scheda/esercizio (0 = tutto)
+    let progressRoutineId = null;   // scheda aperta nei progressi (0 = senza scheda)
+    let progressRows = [];          // nomi degli esercizi elencati nella pagina della scheda
+    let mainScroll = 0;             // posizione a cui tornare con «indietro»
+    let routineScroll = 0;
+    let exerciseData = null;
+    let exerciseMetric = "value";   // value | volume | max_weight
     let editingRoutineId = null;
     let editorExercises = [];
     let pendingVerifyToken = "";
@@ -745,7 +780,9 @@
       routines = [];
       activeData = { active: false };
       selectedExercise = "";
-      currentProgressionData = [];
+      progressRoutineId = null;
+      progressRows = [];
+      exerciseData = null;
       suggestionsLoaded = false;
       setIndex = {};
       historyItems = [];
@@ -1258,18 +1295,6 @@
     });
 
     // ============================ Tab Progressi ============================
-    const loadExerciseList = guard(async () => {
-      const select = $("stat-ex-select");
-      const list = await api("/api/analytics/exercises");
-      select.innerHTML = '<option value="">Seleziona un esercizio...</option>';
-      list.forEach(ex => {
-        const opt = document.createElement("option");
-        opt.value = ex;
-        opt.textContent = ex;
-        select.appendChild(opt);
-      });
-    });
-
     // Pulsanti a scelta singola (stessi stili dei selettori già presenti nell'app)
     function segmentedHtml(items, current, handler) {
       return items.map(it => `<button type="button" onclick='${handler}(${JSON.stringify(it.value)})' class="flex-1 px-3 py-1.5 rounded-xl transition ${
@@ -1287,7 +1312,7 @@
       $("stats-overview").classList.toggle("hidden", view !== "overview");
       $("stats-compare").classList.toggle("hidden", view !== "compare");
       $("stats-body").classList.toggle("hidden", view !== "body");
-      if (view === "overview") { loadExerciseList(); await loadBuild(); }
+      if (view === "overview") { await Promise.all([loadBuild(), loadRoutineCards()]); }
       if (view === "compare") await loadCompare();
       if (view === "body") await loadBodyWeight();
     }
@@ -1534,59 +1559,259 @@
       await loadBodyWeight();
     });
 
-    function setChartMetric(metric) {
-      currentMetric = metric;
-      ["1rm", "volume", "max_weight"].forEach(m => {
-        $(`btn-m-${m}`).className = m === metric
-          ? "flex-1 py-1.5 rounded-xl font-bold seg-on transition"
-          : "flex-1 py-1.5 rounded-xl font-medium text-muted transition";
-      });
-      renderChart();
+    // ============================ Progressi per scheda ============================
+    // Tre livelli: pulsanti-scheda (panoramica) → scheda → esercizio. Tornando indietro si ritrova la pagina
+    // dov'era, senza ricaricarla. «Senza scheda» ha id 0. days = 0 significa «tutto».
+    const PERIODS_PROGRESS = [{ value: 30, label: "30 gg" }, { value: 90, label: "90 gg" }, { value: 0, label: "Tutto" }];
+    const EXERCISE_METRICS = [{ value: "value", label: "1RM" }, { value: "volume", label: "Volume" }, { value: "max_weight", label: "Peso max" }];
+    const METRIC_NAMES = { kg: "1RM stimato", time: "Durata migliore", reps: "Ripetizioni migliori" };
+    const OTHER_ROUTINE_COLORS = ["#FF9F0A", "#34C759", "#BF5AF2", "#FF375F", "#64D2FF"];
+
+    function periodText(days) { return days ? `negli ultimi ${days} giorni` : "da sempre"; }
+    function fmtMetric(kind, v) {
+      if (v === null || v === undefined) return "–";
+      return `${fmtNum(v)} ${kind === "kg" ? "kg" : kind === "time" ? "s" : "rip."}`;
+    }
+    function trendHtml(e) {
+      if (!e.direction) return "";
+      if (e.direction === "flat") return `<span class="text-muted">stabile</span>`;
+      const up = e.direction === "up";
+      return `<span class="${up ? "text-good" : "text-warn"} font-semibold">${up ? "+" : "−"}${esc(fmtMetric(e.kind, Math.abs(e.delta)))}</span>`;
     }
 
-    const loadChartFromSelect = guard(async () => {
-      const ex = $("stat-ex-select").value;
-      if (!ex) return toast("Seleziona prima un esercizio!");
-      currentProgressionData = await api(`/api/analytics/${encodeURIComponent(ex)}`);
-      if (!currentProgressionData.length) return toast("Nessun dato registrato per questo esercizio.");
-      renderChart();
+    // Mini grafico senza assi (decorativo: i numeri sono scritti accanto)
+    function sparkSvg(values, color, w = 60, h = 26) {
+      if (!values.length) return "";
+      const lo = Math.min(...values), range = Math.max(...values) - lo;
+      const pts = values.map((v, i) => [
+        values.length === 1 ? w - 4 : 4 + i * (w - 8) / (values.length - 1),
+        range ? h - 4 - (v - lo) / range * (h - 8) : h / 2
+      ]);
+      const [x, y] = pts[pts.length - 1];
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" class="shrink-0">
+        <polyline points="${pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ")}" style="fill:none; stroke:${color}; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round" />
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" style="fill:${color}" /></svg>`;
+    }
+
+    function showProgressPage(page) {   // main | routine | exercise
+      ["main", "routine", "exercise"].forEach(p => $(`progress-${p}`).classList.toggle("hidden", p !== page));
+    }
+
+    // ---- Livello 1: pulsanti-scheda ----
+    const loadRoutineCards = guard(async () => {
+      const data = await api("/api/progress/routines?days=90");
+      const cards = data.routines.map(r => {
+        const status = r.measured ? `${r.improving} su ${r.measured} in crescita` : (r.last_date ? "Ancora pochi dati" : "Mai svolta");
+        return `
+          <button type="button" onclick="openProgressRoutine(${Number(r.id)})" class="card text-left active:scale-95 transition" style="padding:14px 16px; min-width:0">
+            <span class="flex justify-between items-center gap-2" style="min-height:26px">
+              <span class="font-bold text-fg text-base truncate">${esc(r.name)}</span>${sparkSvg(r.points, "var(--brand)", 48, 24)}
+            </span>
+            <span class="block text-xs text-muted mt-1">${r.last_date ? `Ultima: ${esc(fmtDateShort(r.last_date))}` : "&nbsp;"}</span>
+            <span class="block text-xs font-semibold text-fg-2 mt-1">${esc(status)}</span>
+          </button>`;
+      });
+      $("routine-cards").innerHTML = cards.join("");
+      $("routine-cards-free").innerHTML = data.free ? `
+        <button type="button" onclick="openProgressRoutine(0)" class="btn-secondary w-full flex justify-between items-center" style="padding:14px 16px">
+          <span class="text-sm">Senza scheda</span>
+          <span class="text-xs text-muted">Ultima: ${esc(fmtDateShort(data.free.last_date))}</span>
+        </button>` : "";
+      $("routine-cards-note").textContent = data.routines.length
+        ? "Linea: volume di ogni seduta. Esercizi in crescita negli ultimi 90 giorni."
+        : "Crea una scheda nella sezione Schede: qui vedrai i suoi progressi.";
     });
 
-    function renderChart() {
-      if (!currentProgressionData.length) return;
-      const ex = $("stat-ex-select").value;
-      const ctx = $("progressionChart").getContext("2d");
-      if (chartInstance) chartInstance.destroy();
+    // ---- Livello 2: una scheda ----
+    async function openProgressRoutine(id) {
+      progressRoutineId = id;
+      mainScroll = window.scrollY;
+      if (await loadProgressRoutine()) { showProgressPage("routine"); window.scrollTo(0, 0); }
+    }
 
-      const labelsMap = {
-        "1rm": "1RM Stimato (kg)",
-        "volume": "Volume Totale (kg)",
-        "max_weight": "Carico Massimo (kg)"
-      };
+    function backToProgress() {
+      showProgressPage("main");
+      window.scrollTo(0, mainScroll);
+    }
 
-      chartInstance = new Chart(ctx, {
+    function setProgressDays(days) { progressDays = days; loadProgressRoutine(); }
+
+    // Restituisce true se la pagina è stata disegnata (false/undefined: errore o richiesta superata da un'altra)
+    const loadProgressRoutine = guard(async () => {
+      const id = progressRoutineId, days = progressDays;
+      const data = await api(`/api/progress/routines/${id}?days=${days}`);
+      if (id !== progressRoutineId || days !== progressDays) return false;
+      renderProgressRoutine(data);
+      return true;
+    });
+
+    function statTile(label, value, note = "") {
+      return `<div class="bg-surface border border-line rounded-2xl" style="padding:12px 10px; min-width:0">
+        <div class="text-xs text-muted">${esc(label)}</div>
+        <div class="font-bold text-fg text-base mt-1" style="white-space:nowrap">${esc(value)}</div>
+        <div class="text-xs mt-1">${note || "&nbsp;"}</div></div>`;
+    }
+
+    function progressRow(e, index, workouts, color) {
+      return `
+        <button type="button" onclick="openProgressExercise(${index})" class="w-full flex items-center gap-3 text-left border-b border-soft" style="padding:10px 0; min-height:60px">
+          <span class="flex-1 min-w-0">
+            <span class="block text-sm font-semibold text-fg truncate">${esc(e.name)}</span>
+            <span class="block text-xs text-muted mt-1">fatto ${Number(e.done)} su ${Number(workouts)}</span>
+          </span>
+          ${sparkSvg(e.points, color)}
+          <span class="text-right shrink-0" style="width:74px">
+            <span class="block text-sm font-bold text-fg tabular-nums">${esc(fmtMetric(e.kind, e.value))}</span>
+            <span class="block text-xs mt-1">${trendHtml(e) || "&nbsp;"}</span>
+          </span>
+        </button>`;
+    }
+
+    function renderProgressRoutine(data) {
+      $("pr-name").textContent = data.name;
+      $("pr-periods").innerHTML = segmentedHtml(PERIODS_PROGRESS, progressDays, "setProgressDays");
+      const change = data.volume_change;
+      const changeHtml = change === null ? "" : change === 0 ? `<span class="text-muted">come prima</span>`
+        : `<span class="${change > 0 ? "text-good" : "text-warn"} font-semibold">${change > 0 ? "+" : "−"}${Math.abs(change)}%</span>`;
+      $("pr-stats").innerHTML = statTile("Sedute", String(data.workouts))
+        + statTile("Volume medio", data.avg_volume ? `${fmtNum(data.avg_volume)} kg` : "–", changeHtml)
+        + statTile("Durata media", data.avg_seconds ? fmtDuration(data.avg_seconds) : "–");
+
+      progressRows = [...data.exercises, ...data.extra].map(e => e.name);
+      const free = data.id === 0;
+      $("pr-main").classList.toggle("hidden", free);
+      $("pr-main-list").innerHTML = data.exercises.map((e, i) => progressRow(e, i, data.workouts, "var(--brand)")).join("")
+        || "<p class='text-faint text-xs'>Questa scheda non ha esercizi.</p>";
+
+      $("pr-extra").classList.toggle("hidden", !free && !data.extra.length);
+      $("pr-extra-title").textContent = free ? "Esercizi" : "Fuori scheda";
+      $("pr-extra-note").textContent = free
+        ? "Allenamenti liberi e schede eliminate."
+        : "Aggiunti durante l'allenamento, o tolti dalla scheda in seguito.";
+      const offset = data.exercises.length;
+      $("pr-extra-list").innerHTML = data.extra.map((e, i) =>
+        progressRow(e, offset + i, data.workouts, free ? "var(--brand)" : "var(--faint)")
+        + (e.suggested ? `<button type="button" onclick="addToRoutine(${offset + i})" class="btn-secondary w-full" style="margin:10px 0">Aggiungi ${esc(e.name)} alla scheda</button>` : "")
+      ).join("") || "<p class='text-faint text-xs'>Nessun allenamento in questo periodo.</p>";
+      $("pr-note").textContent = `Dati ${periodText(data.days)}. Il valore è il migliore delle ultime 3 volte e la variazione lo confronta con le prime 3 del periodo, contando tutte le schede.`;
+    }
+
+    // Fa diventare titolare un esercizio che viene aggiunto spesso
+    const addToRoutine = guard(async (index) => {
+      const id = progressRoutineId, name = progressRows[index];
+      const routine = (await api("/api/routines")).find(r => r.id === id);
+      if (!routine) return toast("Scheda non trovata.");
+      if (!confirm(`Aggiungere «${name}» in fondo alla scheda «${routine.name}»?`)) return;
+      const exercises = [...routine.exercises, { name, muscle_group: null, note: "" }];
+      await api(`/api/routines/${id}`, { method: "PUT", body: JSON.stringify({ name: routine.name, notes: routine.notes || "", exercises }) });
+      toast(`${name} aggiunto a ${routine.name}.`, "ok");
+      await loadProgressRoutine();
+      loadRoutineCards();
+    });
+
+    // ---- Livello 3: un esercizio ----
+    async function openProgressExercise(index) {
+      const name = progressRows[index];
+      routineScroll = window.scrollY;
+      if (await loadProgressExercise(name)) {
+        showProgressPage("exercise");
+        window.scrollTo(0, 0);
+        renderExerciseChart();   // dopo aver mostrato la pagina: da nascosto il grafico avrebbe dimensione zero
+      }
+    }
+
+    function backToRoutine() {
+      showProgressPage("routine");
+      window.scrollTo(0, routineScroll);
+    }
+
+    // «80kg × 6, 6, 5»: le serie consecutive con lo stesso peso si raggruppano
+    function compactSets(sets) {
+      const groups = [];
+      sets.forEach(s => {
+        const timed = s.duration !== null && s.duration !== undefined;
+        const last = groups[groups.length - 1];
+        const amount = timed ? `${s.duration}s` : String(s.reps);
+        if (last && last.weight === s.weight && last.timed === timed) last.amounts.push(amount);
+        else groups.push({ weight: s.weight, timed, amounts: [amount] });
+      });
+      return groups.map(g => (g.weight > 0 ? `${fmtNum(g.weight)} kg × ` : "") + g.amounts.join(", ") + (g.weight > 0 || g.timed ? "" : " rip.")).join(" + ");
+    }
+
+    const loadProgressExercise = guard(async (name) => {
+      const data = await api(`/api/progress/exercise?name=${encodeURIComponent(name)}&days=${progressDays}`);
+      exerciseData = data;
+      exerciseMetric = "value";
+      $("pe-back").textContent = `‹ ${$("pr-name").textContent}`;
+      $("pe-name").textContent = data.name;
+      const trend = trendHtml(data);
+      $("pe-trend").innerHTML = trend ? `${trend} <span class="text-muted">${esc(periodText(data.days))}</span>` : "";
+      const heaviest = data.max_weight;
+      $("pe-stats").innerHTML =
+        statTile("Record", fmtMetric(data.kind, data.record && data.record.value), data.record ? `<span class="text-muted">${esc(fmtDateIt(data.record.date))}</span>` : "")
+        + statTile("Peso max", heaviest ? `${fmtNum(heaviest.weight)} kg` : "–", heaviest ? `<span class="text-muted">per ${heaviest.duration !== null ? `${Number(heaviest.duration)} s` : Number(heaviest.reps)}</span>` : "")
+        + statTile("RIR medio", data.avg_rir === null ? "–" : fmtNum(data.avg_rir));
+      $("pe-recent").innerHTML = data.recent.map(r => `
+        <div class="flex justify-between items-center gap-3 border-b border-soft" style="padding:10px 0">
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold text-fg">${esc(compactSets(r.sets))}</span>
+            <span class="block text-xs text-muted mt-1">${esc(fmtDateIt(r.date))}, ${esc(r.routine)}</span>
+          </span>
+          <span class="text-sm font-bold text-fg tabular-nums shrink-0">${esc(fmtMetric(data.kind, r.value))}</span>
+        </div>`).join("") || "<p class='text-faint text-xs'>Mai svolto in questo periodo.</p>";
+      return true;
+    });
+
+    function setExerciseMetric(metric) { exerciseMetric = metric; renderExerciseChart(); }
+
+    function renderExerciseChart() {
+      const { points, kind } = exerciseData;
+      // Volume e peso massimo hanno senso solo per gli esercizi con i pesi
+      $("pe-metrics").classList.toggle("hidden", kind !== "kg");
+      $("pe-metrics").innerHTML = segmentedHtml(EXERCISE_METRICS, exerciseMetric, "setExerciseMetric");
+      $("pe-chart-title").textContent = exerciseMetric === "value" ? METRIC_NAMES[kind]
+        : exerciseMetric === "volume" ? "Volume per seduta" : "Peso massimo";
+      if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+      $("pe-chart-card").classList.toggle("hidden", !points.length);
+      if (!points.length || typeof Chart === "undefined") return;
+
+      // La scheda da cui si arriva è la linea principale; le altre sono punti vuoti di un altro colore.
+      // Se in quella scheda l'esercizio non è mai stato fatto, la linea è quella della scheda più usata.
+      const byRoutine = new Map();
+      points.forEach(p => { if (!byRoutine.has(p.routine_id)) byRoutine.set(p.routine_id, []); byRoutine.get(p.routine_id).push(p); });
+      const ids = [...byRoutine.keys()].sort((a, b) =>
+        (b === progressRoutineId) - (a === progressRoutineId) || byRoutine.get(b).length - byRoutine.get(a).length);
+      const dayNumber = (iso) => Date.parse(iso) / 864e5;                      // asse proporzionale al tempo
+      const dayIso = (n) => new Date(Math.round(n) * 864e5).toISOString().slice(0, 10);
+      const firstDay = dayNumber(points[0].date), lastDay = dayNumber(points[points.length - 1].date);
+      const margin = Math.max(1, (lastDay - firstDay) * 0.03);                 // i punti ai bordi restano interi
+      const unit = exerciseMetric === "value" ? kind : "kg";
+      const datasets = ids.map((id, i) => {
+        const color = i === 0 ? "#0A84FF" : OTHER_ROUTINE_COLORS[(i - 1) % OTHER_ROUTINE_COLORS.length];
+        return {
+          label: byRoutine.get(id)[0].routine,
+          data: byRoutine.get(id).map(p => ({ x: dayNumber(p.date), y: p[exerciseMetric] })),
+          borderColor: color, backgroundColor: i === 0 ? color : "transparent",
+          borderWidth: i === 0 ? 2.5 : 2, showLine: i === 0, pointRadius: 3.5, pointHoverRadius: 5, tension: 0, order: i
+        };
+      });
+      const colors = chartColors();
+      chartInstance = new Chart($("progressionChart").getContext("2d"), {
         type: "line",
-        data: {
-          labels: currentProgressionData.map(d => d.date),
-          datasets: [{
-            label: `${ex} - ${labelsMap[currentMetric]}`,
-            data: currentProgressionData.map(d => d[currentMetric]),
-            borderColor: "#0A84FF",
-            backgroundColor: "rgba(10, 132, 255, 0.12)",
-            borderWidth: 2.5,
-            pointBackgroundColor: "#0A84FF",
-            pointRadius: 3,
-            fill: true,
-            tension: 0.35
-          }]
-        },
+        data: { datasets },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: chartColors().legend, font: { size: 11, weight: 600 } } } },
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: "nearest", intersect: false },
+          plugins: {
+            legend: { display: ids.length > 1, position: "bottom", labels: { color: colors.legend, usePointStyle: true, boxHeight: 7, font: { size: 12 } } },
+            tooltip: { callbacks: {
+              title: (items) => items.length ? fmtDateIt(dayIso(items[0].parsed.x)) : "",
+              label: (item) => `${item.dataset.label}: ${fmtMetric(unit, item.parsed.y)}`
+            } }
+          },
           scales: {
-            x: { grid: { color: chartColors().grid }, ticks: { color: chartColors().tick, font: { size: 10 } } },
-            y: { grid: { color: chartColors().grid }, ticks: { color: chartColors().tick, font: { size: 10 } } }
+            x: { type: "linear", min: firstDay - margin, max: lastDay + margin, grid: { color: colors.grid }, ticks: { color: colors.tick, font: { size: 11 }, maxTicksLimit: 5, precision: 0, maxRotation: 0, includeBounds: false, callback: (v) => fmtDateShort(dayIso(v)) } },
+            y: { grid: { color: colors.grid }, ticks: { color: colors.tick, font: { size: 11 }, maxTicksLimit: 6 } }
           }
         }
       });
@@ -1933,7 +2158,7 @@
 
       if (tab === "workout") await guard(refreshActiveWorkout)();
       if (tab === "history") await loadHistory();
-      if (tab === "stats") await switchStatsView(statsView);
+      if (tab === "stats") { showProgressPage("main"); await switchStatsView(statsView); }
       if (tab === "routines") await loadRoutines();
       if (tab === "account") {
         // Aggiorna il profilo: l'email potrebbe essere stata verificata da un altro dispositivo
