@@ -436,8 +436,10 @@ def test_admin_stats_requires_admin(client, logged, monkeypatch):
     res = client.get("/api/admin/stats", headers=logged)
     assert res.status_code == 200
     data = res.json()
-    assert data["users"]["total"] == 1 and data["in_progress_now"] == []
-    assert "mario@example.com" not in res.text      # nessun allenamento in corso: nessuna email nella risposta
+    assert data["users"]["total"] == 1 and data["in_progress_now"] == [] and data["completed_today"] == []
+    assert client.get("/api/admin/stats?tz_offset=-60", headers=logged).status_code == 200
+    assert client.get("/api/admin/stats?tz_offset=9999", headers=logged).status_code == 422
+    assert "mario@example.com" not in res.text      # nessun allenamento oggi: nessuna email nella risposta
 
 
 def test_admin_needs_verified_email_when_smtp_is_on(client, logged, monkeypatch):

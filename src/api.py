@@ -807,9 +807,12 @@ def serve_pwa():
 
 
 @app.get("/api/admin/stats")
-def api_admin_stats(admin: dict = Depends(get_admin_user)):
-    """Solo numeri aggregati: nessuna email, nessun contenuto degli allenamenti."""
-    return admin_stats.collect_stats()
+def api_admin_stats(
+    tz_offset: int = Query(default=0, ge=-840, le=840),     # Date.getTimezoneOffset() del browser: decide quando inizia «oggi»
+    admin: dict = Depends(get_admin_user),
+):
+    """Numeri aggregati, più chi si sta allenando adesso e chi l'ha fatto oggi (con email). Mai esercizi, pesi o note."""
+    return admin_stats.collect_stats(tz_offset)
 
 
 @app.get("/admin")
