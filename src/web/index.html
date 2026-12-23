@@ -106,6 +106,15 @@
     .text-danger { color: var(--danger); } .text-danger-soft { color: var(--danger-soft); }
     .text-warn { color: var(--warn); } .text-good { color: var(--good); }
     .border-line { border-color: var(--line); } .border-soft { border-color: var(--soft); } .border-mid { border-color: var(--mid); }
+    /* Calendario della schermata iniziale */
+    .home-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; justify-items: center; align-items: center; }
+    .home-grid > span { width: 100%; }
+    .home-day { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 5px auto; border-radius: 19px;
+                box-sizing: border-box; font-size: 15px; font-weight: 600; color: var(--fg); touch-action: manipulation; }
+    button.home-day { margin: 0; width: 40px; height: 40px; border-radius: 20px; }
+    .home-today { box-shadow: inset 0 0 0 2px var(--brand); }
+    .home-picked { box-shadow: 0 0 0 3px var(--fg); }
+
     /* Schermata di allenamento: numeri grandi modificabili e comandi comodi con una mano */
     .aw-step { width: 68px; height: 58px; flex: none; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--line);
                color: var(--fg); font-size: 19px; font-weight: 700; touch-action: manipulation; }
@@ -277,11 +286,12 @@
       <section id="tab-workout" class="space-y-4">
 
         <!-- Nessun workout attivo -->
-        <div id="no-workout-view" class="hidden space-y-4 pt-2">
+        <div id="no-workout-view" class="hidden space-y-5">
           <div>
-            <h2 class="text-2xl font-bold tracking-tight text-fg">Inizia Sessione</h2>
-            <p class="text-xs text-muted mt-1">Scegli una scheda o allenati liberamente</p>
+            <p id="home-date" class="text-sm text-muted"></p>
+            <h2 id="home-hello" class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere"></h2>
           </div>
+          <div id="home-calendar"></div>
           <div id="no-routines-card" class="hidden card space-y-3">
             <p class="text-sm font-semibold text-fg-2">Non hai ancora una scheda</p>
             <p class="text-xs text-muted">Creane una tua o importala da un file CSV. Puoi comunque allenarti subito con l'allenamento libero.</p>
@@ -289,7 +299,8 @@
               <button class="btn-secondary flex-1" onclick="switchTab('routines')">Vai alle schede</button>
             </div>
           </div>
-          <div id="splits-grid" class="grid grid-cols-2 gap-3"></div>
+          <div id="home-card" class="card space-y-4"></div>
+          <div id="home-others"></div>
         </div>
 
         <!-- Workout in corso: un esercizio alla volta -->
@@ -512,6 +523,7 @@
           <button class="btn-secondary" onclick="openImport()">Importa CSV</button>
         </div>
         <p class="touch-only text-[11px] text-faint">Scorri una scheda verso sinistra per eliminarla.</p>
+        <p id="routines-order-note" class="hidden text-xs text-muted">L'ordine decide quale scheda ti viene proposta ogni giorno: cambialo con le frecce.</p>
         <div id="routines-list" class="space-y-3"></div>
       </section>
 
@@ -521,6 +533,15 @@
         <div>
           <h2 class="text-2xl font-bold tracking-tight text-fg">Account</h2>
         </div>
+
+        <form class="card space-y-2" onsubmit="event.preventDefault(); saveDisplayName();">
+          <label class="label" for="acc-name" style="margin:0">Nome</label>
+          <div class="flex gap-2">
+            <input id="acc-name" class="field" maxlength="40" autocomplete="given-name" placeholder="Facoltativo" />
+            <button type="submit" class="btn-secondary shrink-0">Salva</button>
+          </div>
+          <p class="text-xs text-faint">Serve solo per salutarti nella schermata iniziale.</p>
+        </form>
 
         <div class="card space-y-1">
           <span class="label">Email</span>
@@ -752,6 +773,10 @@
     let addedExercises = [];    // aggiunti durante l'allenamento e ancora senza serie
     let draftsWorkoutId = null; // allenamento a cui si riferiscono i tre dati qui sopra
     let savingSet = false;
+    let homeData = null;        // schede, scheda in programma e allenamenti per la schermata iniziale
+    let homeChoice = null;      // scheda scelta al posto di quella in programma (0 = libero)
+    let homeMonth = null;       // mese aperto nel calendario ("AAAA-MM"); null = settimana
+    let homeDay = null;
     let currentTab = "workout";
     let chartInstance = null;
     let progressDays = 30;          // periodo delle pagine scheda/esercizio (0 = tutto)
@@ -866,6 +891,7 @@
       progressRows = [];
       exerciseData = null;
       draftsWorkoutId = null;
+      homeData = null; homeChoice = null; homeMonth = null; homeDay = null;
       suggestionsLoaded = false;
       setIndex = {};
       historyItems = [];
@@ -1036,6 +1062,177 @@
       return (activeData.routine && activeData.routine.exercises || []).map(e => e.name);
     }
 
+    // ============================ Schermata iniziale ============================
+    // Calendario (settimana, o mese se lo si apre) + scheda di oggi. Le date arrivano in UTC: qui diventano locali.
+    const ROUTINE_COLORS = ["#4DA3FF", "#FFB340", "#34D399", "#C58BFF", "#FF8FA3", "#5AD1E0", "#D6D04A", "#F08A5D"];
+    const FREE_COLOR = "#A1A1AA";
+    const WEEKDAYS = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+    const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const localDay = (utc) => isoDay(new Date(utc.replace(" ", "T") + "Z"));
+    const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const plural = (n, one, many) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+    const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+    // Il colore dipende da quando la scheda è stata creata, non dalla posizione: riordinandole non cambia
+    function routineColor(id) {
+      const index = homeData.routines.map(r => r.id).sort((a, b) => a - b).indexOf(id);
+      return index < 0 ? FREE_COLOR : ROUTINE_COLORS[index % ROUTINE_COLORS.length];
+    }
+    function daysAgoText(utc) {
+      const days = Math.round((Date.parse(isoDay(new Date())) - Date.parse(localDay(utc))) / 864e5);
+      return days <= 0 ? "oggi" : days === 1 ? "ieri" : `${days} giorni fa`;
+    }
+    function workoutsByDay() {
+      const map = {};
+      homeData.workouts.forEach(w => { const day = localDay(w.start); (map[day] = map[day] || []).push(w); });
+      return map;
+    }
+    const workoutDetails = (w) => [w.minutes === null ? "" : fmtDuration(w.minutes * 60), plural(w.sets, "serie", "serie"),
+      w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : ""].filter(Boolean).join(", ");
+
+    const loadHome = guard(async () => {
+      renderHomeHeader();
+      if (homeData) renderHome();              // subito i dati che ci sono già, poi quelli aggiornati
+      const data = await api("/api/home");
+      if (activeData.active) return;
+      homeData = data;
+      renderHome();
+    });
+
+    function renderHomeHeader() {
+      const now = new Date(), hour = now.getHours();
+      const hello = hour >= 5 && hour < 13 ? "Buongiorno" : hour >= 13 && hour < 18 ? "Buon pomeriggio" : "Buonasera";
+      $("home-date").textContent = capital(now.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }));
+      $("home-hello").textContent = me && me.display_name ? `${hello}, ${me.display_name}` : hello;
+    }
+
+    function renderHome() {
+      renderHomeHeader();
+      const days = workoutsByDay();
+      $("home-calendar").innerHTML = homeMonth ? monthHtml(days) : weekHtml(days);
+      renderHomeCard(days);
+    }
+
+    function weekHtml(days) {
+      const today = new Date(), monday = addDays(today, -((today.getDay() + 6) % 7)), todayIso = isoDay(today);
+      let inWeek = 0;
+      const cells = WEEKDAYS.map((label, i) => {
+        const date = addDays(monday, i), iso = isoDay(date), done = days[iso];
+        if (done) inWeek += done.length;
+        const last = done && done[done.length - 1], isToday = iso === todayIso;
+        return `<span class="block text-center min-w-0">
+          <span class="block text-xs text-muted">${label}</span>
+          <span class="home-day${isToday ? " home-today" : ""}" style="${last ? `background:${routineColor(last.routine_id)}; color:#000` : isToday ? "" : "color:var(--muted)"}">${date.getDate()}</span>
+          <span class="block text-xs font-semibold truncate ${last ? "text-fg-2" : "text-accent"}" style="height:16px">${last ? esc(last.name) : isToday ? "oggi" : ""}</span>
+        </span>`;
+      }).join("");
+      const month = todayIso.slice(0, 7);
+      const inMonth = Object.keys(days).filter(d => d.startsWith(month)).reduce((sum, d) => sum + days[d].length, 0);
+      return `<button type="button" onclick="openMonth()" class="block w-full" aria-label="Apri il calendario del mese"><span class="home-grid">${cells}</span></button>
+        <div class="flex justify-between items-center gap-3" style="margin-top:6px">
+          <span class="text-xs text-muted">${plural(inWeek, "allenamento", "allenamenti")} questa settimana, ${fmtNum(inMonth)} nel mese</span>
+          <button type="button" class="link shrink-0" style="padding:8px 0" onclick="openMonth()">Mese</button>
+        </div>`;
+    }
+
+    function monthHtml(days) {
+      const [year, month] = homeMonth.split("-").map(Number);
+      const first = new Date(year, month - 1, 1), count = new Date(year, month, 0).getDate(), todayIso = isoDay(new Date());
+      const cells = Array.from({ length: (first.getDay() + 6) % 7 }, () => "<span></span>");
+      const used = new Set();
+      let total = 0;
+      for (let n = 1; n <= count; n++) {
+        const iso = `${homeMonth}-${String(n).padStart(2, "0")}`, done = days[iso], last = done && done[done.length - 1];
+        if (done) { total += done.length; done.forEach(w => used.add(w.routine_id)); }
+        const label = `${n} ${first.toLocaleDateString("it-IT", { month: "long" })}${done ? ": " + done.map(w => w.name).join(", ") : ""}`;
+        cells.push(`<button type="button" onclick="pickDay('${iso}')" aria-label="${esc(label)}" aria-pressed="${homeDay === iso}"
+          class="home-day${iso === todayIso ? " home-today" : ""}${homeDay === iso ? " home-picked" : ""}" style="${last ? `background:${routineColor(last.routine_id)}; color:#000` : iso === todayIso ? "" : "color:var(--muted)"}">${n}</button>`);
+      }
+      const legend = homeData.routines.filter(r => used.has(r.id)).map(r => [routineColor(r.id), r.name]);
+      if ([...used].some(id => !homeData.routines.some(r => r.id === id))) legend.push([FREE_COLOR, "Senza scheda"]);
+
+      let detail = `${plural(total, "allenamento", "allenamenti")} nel mese.${total ? " Tocca un giorno per i dettagli." : ""}`;
+      if (homeDay) {
+        const done = days[homeDay], date = fmtDateIt(homeDay);
+        detail = done ? done.map(w => `<b>${esc(w.name)}</b>, ${esc(date)}: ${esc(workoutDetails(w))}`).join("<br>") : `${esc(date)}: nessun allenamento.`;
+      }
+      const now = new Date(), current = isoDay(now).slice(0, 7), oldest = isoDay(new Date(now.getFullYear() - 1, now.getMonth(), 1)).slice(0, 7);
+      const arrow = (delta, symbol, label, off) => `<button type="button" onclick="moveMonth(${delta})" aria-label="${label}" ${off ? "disabled" : ""} class="${off ? "text-faint" : "text-brand"}" style="width:44px; height:44px; font-size:24px; ${off ? "opacity:.4" : ""}">${symbol}</button>`;
+      return `<div class="card space-y-3" style="padding:8px 12px 14px">
+        <div class="flex justify-between items-center">
+          ${arrow(-1, "‹", "Mese precedente", homeMonth <= oldest)}
+          <span class="text-base font-bold text-fg">${esc(capital(first.toLocaleDateString("it-IT", { month: "long", year: "numeric" })))}</span>
+          ${arrow(1, "›", "Mese successivo", homeMonth >= current)}
+        </div>
+        <div class="home-grid text-center">${WEEKDAYS.map(d => `<span class="text-xs text-muted">${d}</span>`).join("")}${cells.join("")}</div>
+        ${legend.length ? `<div class="flex flex-wrap justify-center text-xs text-fg-3" style="gap:6px 14px">${legend.map(([color, name]) =>
+          `<span class="flex items-center gap-2 min-w-0"><span class="shrink-0" style="width:10px; height:10px; border-radius:5px; background:${color}"></span><span class="truncate">${esc(name)}</span></span>`).join("")}</div>` : ""}
+        <p class="text-sm text-fg-2 leading-relaxed">${detail}</p>
+        <button type="button" class="link w-full" style="padding:8px 0" onclick="closeMonth()">Torna alla settimana</button>
+      </div>`;
+    }
+    function openMonth() { homeMonth = isoDay(new Date()).slice(0, 7); homeDay = null; renderHome(); }
+    function closeMonth() { homeMonth = null; homeDay = null; renderHome(); }
+    function moveMonth(delta) {
+      const [year, month] = homeMonth.split("-").map(Number);
+      homeMonth = isoDay(new Date(year, month - 1 + delta, 1)).slice(0, 7);
+      homeDay = null;
+      renderHome();
+    }
+    function pickDay(iso) { homeDay = homeDay === iso ? null : iso; renderHome(); }
+
+    // Scheda di oggi. homeChoice: null = quella in programma, 0 = allenamento libero, altrimenti l'id scelto
+    function chooseRoutine(id) {
+      const planned = homeData.next && id === homeData.next.id, doneToday = !!workoutsByDay()[isoDay(new Date())];
+      homeChoice = planned && !doneToday ? null : id;   // toccando quella in programma si torna alla proposta automatica
+      renderHome();
+    }
+
+    function renderHomeCard(days) {
+      const { routines: list, next } = homeData;
+      const planned = next && list.find(r => r.id === next.id);
+      $("no-routines-card").classList.toggle("hidden", list.length > 0);
+      const done = days[isoDay(new Date())];
+      const showDone = done && homeChoice === null;
+      const chosen = homeChoice ? list.find(r => r.id === homeChoice) : homeChoice === 0 ? null : planned;   // null = libero
+      const start = (id, name, secondary) => `<button type="button" onclick="startWorkout(${id || "null"})" class="${secondary ? "btn-secondary w-full" : "btn-primary"}" style="min-height:${secondary ? 46 : 54}px; ${secondary ? "" : "font-size:16px"}">Inizia ${esc(name)}</button>`;
+
+      let html;
+      if (showDone) {
+        html = `<div>
+            <h3 class="text-xl font-bold text-fg">Oggi hai fatto ${esc(done.map(w => w.name).join(" e "))}</h3>
+            <p class="text-sm text-muted mt-1">${done.map(w => esc(workoutDetails(w))).join("<br>")}</p>
+          </div>`
+          + (planned ? `<p class="text-sm text-fg-2">La prossima è <b>${esc(planned.name)}</b>.</p>${start(planned.id, planned.name, true)}` : "");
+      } else if (chosen) {
+        const isPlanned = planned && chosen.id === planned.id;
+        const why = !isPlanned ? (planned ? `In programma c'era ${planned.name}.` : "")
+          : next.after && next.after !== chosen.name ? `Dopo ${next.after}, nell'ordine delle tue schede.` : "";
+        const info = [plural(chosen.exercises.length, "esercizio", "esercizi"), chosen.minutes ? `circa ${fmtDuration(chosen.minutes * 60)}` : "",
+          chosen.last_start ? `ultima volta ${daysAgoText(chosen.last_start)}` : "mai fatta"].filter(Boolean).join(", ");
+        html = `<div>
+            <h3 class="text-xl font-bold text-fg" style="overflow-wrap:anywhere">${isPlanned ? "Oggi tocca a" : "Oggi fai"} ${esc(chosen.name)}</h3>
+            <p class="text-xs text-muted leading-relaxed mt-1">${why ? esc(why) + "<br>" : ""}${esc(capital(info))}</p>
+          </div>
+          <div class="space-y-2">${chosen.exercises.map(e => `<div class="flex justify-between items-center gap-3 text-sm">
+            <span class="text-fg min-w-0 truncate">${esc(e.name)}</span><span class="text-muted tabular-nums shrink-0">${e.last ? esc(formatSet(e.last)) : "–"}</span></div>`).join("")}</div>
+          ${start(chosen.id, chosen.name)}`;
+      } else {
+        html = `<div>
+            <h3 class="text-xl font-bold text-fg">Allenamento libero</h3>
+            <p class="text-sm text-muted mt-1">Senza scheda: aggiungi gli esercizi mentre ti alleni.</p>
+          </div>${start(0, "allenamento libero")}`;
+      }
+      $("home-card").innerHTML = html;
+
+      const current = showDone ? undefined : chosen ? chosen.id : 0;
+      const chips = [...list.map(r => ({ id: r.id, name: r.name, color: routineColor(r.id) })), { id: 0, name: "Libero", color: FREE_COLOR }]
+        .filter(c => c.id !== current);
+      $("home-others").innerHTML = !chips.length ? "" : `<p class="text-xs text-muted" style="margin-bottom:8px">${showDone ? "Vuoi allenarti ancora?" : "Oppure scegli tu"}</p>
+        <div class="flex flex-wrap gap-2">${chips.map(c => `<button type="button" onclick="chooseRoutine(${c.id})" class="btn-secondary flex items-center gap-2 min-w-0" style="min-height:44px; max-width:100%">
+          <span class="shrink-0" style="width:9px; height:9px; border-radius:5px; background:${c.color}"></span><span class="truncate">${esc(c.name)}</span></button>`).join("")}</div>`;
+    }
+
     // ============================ Allenamento in corso ============================
     // Un esercizio alla volta (selectedExercise). Per ogni esercizio:
     //  - lastSessions: serie dell'ultima sessione in cui è stato fatto (null = mai fatto, assente = non ancora caricata)
@@ -1111,23 +1308,7 @@
         stopTimer();
         noView.classList.remove("hidden");
         actView.classList.add("hidden");
-        $("no-routines-card").classList.toggle("hidden", routines.length > 0);
-
-        const grid = $("splits-grid");
-        grid.innerHTML = "";
-        const addButton = (label, sublabel, onClick) => {
-          const btn = document.createElement("button");
-          btn.className = "bg-surface active:scale-[0.97] border border-line p-5 rounded-3xl font-bold text-left text-base text-fg transition flex flex-col justify-between h-28 shadow-sm";
-          btn.innerHTML = `
-            <div class="w-7 h-7 rounded-full bg-blue-500/10 flex items-center justify-center text-accent">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
-            </div>
-            <div><span class="block">${esc(label)}</span><span class="block text-[11px] font-medium text-faint">${esc(sublabel)}</span></div>`;
-          btn.onclick = onClick;
-          grid.appendChild(btn);
-        };
-        routines.forEach(r => addButton(r.name, `${r.exercises.length} esercizi`, () => startWorkout(r.id)));
-        addButton("Allenamento libero", "senza scheda", () => startWorkout(null));
+        loadHome();
         return;
       }
 
@@ -1274,6 +1455,7 @@
 
     const startWorkout = guard(async (routineId) => {
       await post("/api/workout/start", { routine_id: routineId });
+      homeChoice = null; homeMonth = null; homeDay = null;
       selectedExercise = "";
       await refreshActiveWorkout();
       window.scrollTo(0, 0);
@@ -2069,11 +2251,12 @@
 
     function renderRoutines() {
       const container = $("routines-list");
+      $("routines-order-note").classList.toggle("hidden", routines.length < 2);
       if (!routines.length) {
         container.innerHTML = "<p class='text-faint text-xs'>Nessuna scheda: creane una o importa un file CSV.</p>";
         return;
       }
-      container.innerHTML = routines.map(r => `
+      container.innerHTML = routines.map((r, i) => `
         <div class="swipe"><div class="swipe-bg">Elimina</div>
         <div class="swipe-fg card space-y-2" data-swipe="routine" data-arg="${Number(r.id)}">
           <div class="flex justify-between items-start gap-3">
@@ -2086,7 +2269,13 @@
               <button onclick="deleteRoutine(${Number(r.id)})" class="text-xs text-danger-soft font-semibold px-3 py-2 bg-red-500/10 rounded-xl">Elimina</button>
             </div>
           </div>
-          <div class="text-[11px] text-faint leading-relaxed">${esc(r.exercises.map(e => e.name).join(" · "))}</div>
+          <div class="flex justify-between items-center gap-3">
+            <div class="text-[11px] text-faint leading-relaxed min-w-0">${esc(r.exercises.map(e => e.name).join(" · "))}</div>
+            ${routines.length < 2 ? "" : `<div class="flex gap-2 shrink-0">
+              <button onclick="moveRoutine(${i}, -1)" ${i === 0 ? "disabled" : ""} aria-label="Sposta su ${esc(r.name)}" class="btn-secondary" style="width:44px; height:40px; padding:0; ${i === 0 ? "opacity:.35" : ""}">↑</button>
+              <button onclick="moveRoutine(${i}, 1)" ${i === routines.length - 1 ? "disabled" : ""} aria-label="Sposta giù ${esc(r.name)}" class="btn-secondary" style="width:44px; height:40px; padding:0; ${i === routines.length - 1 ? "opacity:.35" : ""}">↓</button>
+            </div>`}
+          </div>
         </div></div>
       `).join("");
     }
@@ -2160,6 +2349,13 @@
       closeModal("routine-modal");
       await loadRoutines();
       toast("Scheda salvata.", "ok");
+    });
+
+    const moveRoutine = guard(async (index, delta) => {
+      const ids = routines.map(r => r.id);
+      [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
+      routines = await api("/api/routines/order", { method: "PUT", body: JSON.stringify({ ids }) });
+      renderRoutines();
     });
 
     const deleteRoutine = guard(async (id) => {
@@ -2324,6 +2520,7 @@
     function setTheme(v) { window.setThemePreference(v); renderThemeControl(); }
     function renderAccount() {
       if (!me) return;
+      $("acc-name").value = me.display_name || "";
       $("acc-email").textContent = me.email;
       const verified = $("acc-verified");
       verified.textContent = me.email_verified ? "✓ Email verificata" : "Email non ancora verificata";
@@ -2334,6 +2531,13 @@
       renderThemeControl();
       renderInstall();
     }
+
+    const saveDisplayName = guard(async () => {
+      me = await api("/api/auth/me", { method: "PATCH", body: JSON.stringify({ display_name: $("acc-name").value }) });
+      $("acc-name").value = me.display_name || "";
+      if (document.activeElement) document.activeElement.blur();
+      toast(me.display_name ? "Nome salvato." : "Nome rimosso.", "ok");
+    });
 
     const toggleMarketing = guard(async (checked) => {
       try {

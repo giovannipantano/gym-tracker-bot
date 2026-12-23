@@ -510,3 +510,20 @@ def test_personal_stats_endpoints(client, logged):
     assert client.put(url, headers=logged, json={"exercises": ["a", "b", "c", "d"]}).status_code == 422
     assert client.put(url, json={"exercises": []}).status_code == 401
     assert client.get("/api/progress/personal").status_code == 401
+
+
+def test_home_order_and_display_name(client, logged):
+    make = lambda name: client.post("/api/routines", headers=logged, json={"name": name, "notes": "", "exercises": [{"name": "Panca", "muscle_group": None, "note": ""}]}).json()["id"]
+    one, two = make("Uno"), make("Due")
+    assert client.get("/api/home", headers=logged).json()["next"]["id"] == one
+    assert [r["id"] for r in client.put("/api/routines/order", headers=logged, json={"ids": [two, one]}).json()] == [two, one]
+    assert client.get("/api/home", headers=logged).json()["next"]["id"] == two
+    assert client.put("/api/routines/order", headers=logged, json={"ids": [two]}).status_code == 409
+    assert client.get("/api/home").status_code == 401 and client.put("/api/routines/order", json={"ids": []}).status_code == 401
+
+    assert client.get("/api/auth/me", headers=logged).json()["display_name"] is None
+    assert client.patch("/api/auth/me", headers=logged, json={"display_name": "  Mario   R. "}).json()["display_name"] == "Mario R."
+    assert client.patch("/api/auth/me", headers=logged, json={"marketing_opt_in": True}).json()["display_name"] == "Mario R."
+    assert client.get("/api/auth/export", headers=logged).json()["account"]["display_name"] == "Mario R."
+    assert client.patch("/api/auth/me", headers=logged, json={"display_name": ""}).json()["display_name"] is None
+    assert client.patch("/api/auth/me", headers=logged, json={"display_name": "x" * 41}).status_code == 422

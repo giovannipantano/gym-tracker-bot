@@ -13,7 +13,7 @@ class EmailTaken(Exception):
     """L'email è già registrata."""
 
 
-_USER_COLS = "id, email, password_hash, email_verified_at, marketing_opt_in, created_at"
+_USER_COLS = "id, email, password_hash, email_verified_at, marketing_opt_in, created_at, display_name"
 
 
 def _user_from_row(row) -> dict | None:
@@ -26,12 +26,13 @@ def _user_from_row(row) -> dict | None:
         "email_verified": row[3] is not None,
         "marketing_opt_in": bool(row[4]),
         "created_at": row[5],
+        "display_name": row[6],
     }
 
 
 def public_user(user: dict) -> dict:
     """Il profilo senza dati sensibili (mai l'hash della password), adatto alle risposte API."""
-    return {k: user[k] for k in ("id", "email", "email_verified", "marketing_opt_in", "created_at")}
+    return {k: user[k] for k in ("id", "email", "email_verified", "marketing_opt_in", "created_at", "display_name")}
 
 
 def _hash_token(raw: str) -> str:
@@ -77,6 +78,13 @@ def mark_email_verified(user_id: int):
 def set_password_hash(user_id: int, password_hash: str):
     with get_connection() as conn:
         conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+
+def set_display_name(user_id: int, name: str):
+    """Nome facoltativo; vuoto = nessun nome."""
+    cleaned = " ".join(name.split())
+    with get_connection() as conn:
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (cleaned or None, user_id))
 
 
 def set_marketing_opt_in(user_id: int, opt_in: bool):
@@ -125,7 +133,7 @@ def get_user_by_session(raw_token: str) -> dict | None:
     token_hash = _hash_token(raw_token)
     with get_connection() as conn:
         row = conn.execute(
-            """SELECT u.id, u.email, u.password_hash, u.email_verified_at, u.marketing_opt_in, u.created_at
+            """SELECT u.id, u.email, u.password_hash, u.email_verified_at, u.marketing_opt_in, u.created_at, u.display_name
                FROM sessions s JOIN users u ON u.id = s.user_id
                WHERE s.token_hash = ? AND s.expires_at > datetime('now')""",
             (token_hash,)
@@ -249,6 +257,7 @@ def export_user_data(user_id: int) -> dict:
     return {
         "account": {
             "email": user["email"],
+            "display_name": user["display_name"],
             "created_at": user["created_at"],
             "email_verified": user["email_verified"],
             "marketing_opt_in": user["marketing_opt_in"],

@@ -92,3 +92,14 @@ def test_routine_limit(make_user, monkeypatch):
     routines.create_routine(uid, "B", "", [EX("x")])
     with pytest.raises(routines.RoutineError):
         routines.create_routine(uid, "C", "", [EX("x")])
+
+
+def test_reorder_routines(make_user):
+    a, b = make_user(), make_user()
+    make = lambda uid, name: routines.create_routine(uid, name, "", [{"name": "Panca", "muscle_group": None, "note": ""}])["id"]
+    one, two, other = make(a, "Uno"), make(a, "Due"), make(b, "Altro")
+    assert routines.reorder_routines(a, [two, one]) is True
+    assert [r["name"] for r in routines.list_routines(a)] == ["Due", "Uno"]
+    for wrong in ([one], [one, one], [one, two, other], []):
+        assert routines.reorder_routines(a, wrong) is False
+    assert [r["name"] for r in routines.list_routines(a)] == ["Due", "Uno"]

@@ -42,7 +42,8 @@ def init_db():
                 marketing_opt_in INTEGER NOT NULL DEFAULT 0,
                 marketing_consent_at TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                strength_exercises TEXT
+                strength_exercises TEXT,
+                display_name TEXT
             );
         """)
         cursor.execute("""
@@ -141,8 +142,12 @@ def init_db():
 
         # Esercizi scelti per la «forza rispetto al peso» (elenco JSON); NULL = scelta automatica
         cursor.execute("PRAGMA table_info(users)")
-        if "strength_exercises" not in [col[1] for col in cursor.fetchall()]:
+        user_cols = [col[1] for col in cursor.fetchall()]
+        if "strength_exercises" not in user_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN strength_exercises TEXT")
+        # Nome facoltativo, usato solo per il saluto nella schermata iniziale
+        if "display_name" not in user_cols:
+            cursor.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
 
         cursor.execute("PRAGMA table_info(workouts)")
         workout_cols = [col[1] for col in cursor.fetchall()]
