@@ -43,12 +43,13 @@
   <div id="msg" class="hidden"></div>
   <div id="content" class="hidden">
     <h2>In allenamento adesso</h2><div id="live"></div>
+    <h2>Già allenati oggi</h2><div id="today"></div>
     <h2>Utenti</h2><div class="grid" id="users"></div>
     <h2>Allenamenti</h2><div class="grid" id="workouts"></div>
     <h2>Nuove registrazioni, ultimi 30 giorni</h2><div class="chart" id="signups"></div>
     <h2>Allenamenti completati, ultimi 30 giorni</h2><div class="chart" id="workouts-daily"></div>
     <h2>Sistema</h2><div class="grid" id="system"></div>
-    <p class="muted" style="margin-top:24px">Tranne l'elenco "In allenamento adesso" (con l'email dell'utente), sono solo numeri aggregati: mai il contenuto degli allenamenti. Gli "attivi" si basano sull'ultimo utilizzo della sessione, aggiornato al massimo una volta all'ora. Date in UTC.</p>
+    <p class="muted" style="margin-top:24px">Tranne i due elenchi di chi si allena (con l'email dell'utente), sono solo numeri aggregati: mai il contenuto degli allenamenti. Gli "attivi" si basano sull'ultimo utilizzo della sessione, aggiornato al massimo una volta all'ora. Orari degli elenchi nel tuo fuso; grafici e data di aggiornamento in UTC.</p>
   </div>
 </main>
 <script>
@@ -62,18 +63,28 @@
   }
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   function dur(min) { return min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min"; }
+  // Dal formato del database ("2026-12-23 18:05:00", UTC) all'ora locale
+  const hhmm = (utc) => new Date(utc.replace(" ", "T") + "Z").toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  function todayHtml(list) {
+    if (!list.length) return '<div class="muted">Oggi nessuno ha ancora concluso un allenamento.</div>';
+    const people = new Set(list.map(w => w.user_id)).size;
+    return `<p class="muted" style="margin:0 0 8px">${people} ${people === 1 ? "persona" : "persone"}, ${list.length} ${list.length === 1 ? "allenamento" : "allenamenti"}</p>`
+      + list.map(w => `<div class="row"><div><b>${esc(w.email)}</b> <span class="muted">(id ${Number(w.user_id)})</span>
+      <div class="muted">${esc(w.split)} · ${Number(w.sets)} serie</div></div>
+      <div class="r">${w.minutes === null ? "durata sconosciuta" : dur(Math.max(1, w.minutes))}<br>${hhmm(w.started_at)}${w.ended_at ? "–" + hhmm(w.ended_at) : ""}</div></div>`).join("");
+  }
   function liveHtml(list) {
     if (!list.length) return '<div class="muted">Nessuno si sta allenando in questo momento.</div>';
     return list.map(w => `<div class="row"><div><b>${esc(w.email)}</b> <span class="muted">(id ${w.user_id})</span>
       <div class="muted">${esc(w.split)} · ${w.sets} serie${w.stale ? ' · <span class="warn">forse dimenticato aperto</span>' : ""}</div></div>
-      <div class="r">${dur(w.minutes)}<br>iniziato ${esc(w.started_at.slice(11, 16))} UTC</div></div>`).join("");
+      <div class="r">${dur(w.minutes)}<br>iniziato alle ${hhmm(w.started_at)}</div></div>`).join("");
   }
   function show(msg) { $("msg").textContent = msg; $("msg").classList.remove("hidden"); $("stamp").textContent = ""; }
   async function load() {
     let token = ""; try { token = localStorage.getItem("gym_token") || ""; } catch (e) {}
     if (!token) return show("Accedi prima all'app, poi riapri questa pagina.");
     let res;
-    try { res = await fetch("/api/admin/stats", { headers: { Authorization: "Bearer " + token } }); }
+    try { res = await fetch("/api/admin/stats?tz_offset=" + new Date().getTimezoneOffset(), { headers: { Authorization: "Bearer " + token } }); }
     catch (e) { return show("Server non raggiungibile."); }
     if (res.status === 401) return show("Sessione scaduta: accedi di nuovo all'app.");
     if (res.status === 403) return show("Quest'area è riservata all'amministratore.");
@@ -81,6 +92,7 @@
     const d = await res.json(), u = d.users, w = d.workouts, s = d.system, b = s.backup;
     $("stamp").textContent = "Aggiornato: " + d.generated_at;
     $("live").innerHTML = liveHtml(d.in_progress_now);
+    $("today").innerHTML = todayHtml(d.completed_today);
     $("users").innerHTML = tile(u.total, "utenti totali") + tile(u.active_1d, "attivi (24 ore)") + tile(u.active_7d, "attivi (7 giorni)")
       + tile(u.active_30d, "attivi (30 giorni)") + tile(u.new_7d, "nuovi (7 giorni)") + tile(u.new_30d, "nuovi (30 giorni)")
       + tile(u.verified, "email verificate") + tile(u.newsletter, "iscritti alle novità");

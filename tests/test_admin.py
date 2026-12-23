@@ -1,5 +1,6 @@
 """Statistiche per la pagina /admin: solo numeri aggregati, calcolati correttamente."""
 import json
+from datetime import datetime, timezone
 
 from src import admin, users
 from src.database import end_active_workout, get_connection, log_sets_batch, start_new_workout
@@ -41,8 +42,8 @@ def test_active_users_use_session_activity(make_user):
     assert (u["active_1d"], u["active_7d"], u["active_30d"]) == (1, 1, 2)
 
 
-def test_no_email_without_active_workout(make_user):
-    # Le email compaiono solo nell'elenco di chi si sta allenando, mai nelle altre statistiche
+def test_no_email_without_workouts(make_user):
+    # Le email compaiono solo negli elenchi di chi si allena, mai nelle altre statistiche
     make_user(email="segreto@example.com")
     assert "segreto" not in json.dumps(admin.collect_stats())
 
@@ -66,6 +67,45 @@ def test_in_progress_now_lists_who_is_training(make_user):
     assert by_email["a@example.com"]["user_id"] == a and by_email["a@example.com"]["stale"] is False
     assert by_email["c@example.com"]["stale"] is True and by_email["c@example.com"]["minutes"] >= 1190
     assert "b@example.com" not in by_email
+
+
+def _finished(uid, start, end, sets=1):
+    wid = start_new_workout(uid, "Push")
+    if sets:
+        log_sets_batch(uid, wid, "Panca", [(80, 8, None)] * sets)
+    end_active_workout(uid, wid)
+    with get_connection() as conn:
+        conn.execute("UPDATE workouts SET start_time = ?, end_time = ? WHERE id = ?", (start, end, wid))
+
+
+def test_day_start_follows_the_viewer_time_zone():
+    now = datetime(2026, 12, 23, 23, 30, tzinfo=timezone.utc)             # in Italia sono già le 00:30 del 24
+    assert admin.day_start_utc(-60, now) == "2026-12-23 23:00:00"
+    assert admin.day_start_utc(0, now) == "2026-12-23 00:00:00"
+    assert admin.day_start_utc(300, now) == "2026-12-23 05:00:00"         # New York
+
+
+def test_completed_today(make_user):
+    a, b, c = make_user(email="a@example.com"), make_user(email="b@example.com"), make_user(email="c@example.com")
+    _finished(a, "2026-12-23 07:00:00", "2026-12-23 08:05:00", sets=3)
+    _finished(b, "2026-12-22 22:30:00", "2026-12-22 23:20:00")            # a cavallo della mezzanotte italiana: conta
+    _finished(a, "2026-12-22 17:00:00", "2026-12-22 18:00:00")            # ieri
+    _finished(c, "2026-12-19 17:00:00", "2026-12-23 09:00:00")            # dimenticato aperto, chiuso oggi in automatico
+    _finished(c, "2026-12-23 09:00:00", "2026-12-23 09:01:00", sets=0)    # aperto per sbaglio
+    start_new_workout(c, "Pull")                                         # in corso: sta nell'altro elenco
+    with get_connection() as conn:
+        done = admin.completed_today(conn, "2026-12-22 23:00:00")
+    assert [(w["email"], w["sets"], w["minutes"]) for w in done] == [("a@example.com", 3, 65), ("b@example.com", 1, 50)]
+
+
+def test_stats_include_completed_today(make_user):
+    uid = make_user(email="a@example.com")
+    wid = start_new_workout(uid, "Push")
+    log_sets_batch(uid, wid, "Panca", [(80, 8, None)])
+    assert admin.collect_stats()["completed_today"] == []
+    end_active_workout(uid, wid)
+    stats = admin.collect_stats()
+    assert [w["email"] for w in stats["completed_today"]] == ["a@example.com"] and stats["in_progress_now"] == []
 
 
 def test_backup_info(tmp_path, monkeypatch):

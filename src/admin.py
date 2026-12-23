@@ -1,4 +1,4 @@
-"""Statistiche d'uso per la pagina /admin: conteggi aggregati più l'elenco di chi si sta allenando adesso."""
+"""Statistiche d'uso per la pagina /admin: conteggi aggregati più gli elenchi di chi si allena adesso e di chi l'ha fatto oggi."""
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -51,6 +51,39 @@ def active_workouts(conn) -> list[dict]:
     ]
 
 
+def day_start_utc(tz_offset: int, now: datetime | None = None) -> str:
+    """Mezzanotte di oggi nel fuso di chi guarda, espressa in UTC come nel database.
+    tz_offset = minuti da sommare all'ora locale per avere UTC (Date.getTimezoneOffset() del browser: -60 in Italia d'inverno)."""
+    offset = timedelta(minutes=tz_offset)
+    local = (now or datetime.now(timezone.utc)) - offset
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    return (midnight + offset).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def completed_today(conn, since: str) -> list[dict]:
+    """Allenamenti conclusi oggi, dal più recente (con email: solo per gli admin, come active_workouts).
+    Vale anche quello iniziato ieri sera e finito dopo mezzanotte, ma non uno dimenticato aperto da giorni e chiuso
+    oggi in automatico. Gli allenamenti senza serie non contano: nessuno si è allenato."""
+    rows = conn.execute(
+        """SELECT * FROM (
+               SELECT w.id, u.id, u.email, w.split_name, w.start_time AS started, w.end_time AS ended,
+                      CAST((julianday(w.end_time) - julianday(w.start_time)) * 1440 + 0.5 AS INTEGER) AS minutes,
+                      (SELECT COUNT(*) FROM sets s WHERE s.workout_id = w.id) AS sets_count
+               FROM workouts w JOIN users u ON u.id = w.user_id
+               WHERE w.is_active = 0 AND (w.start_time >= ? OR w.end_time >= ?)
+           ) WHERE sets_count > 0 AND (started >= ? OR minutes <= ?)
+           ORDER BY COALESCE(ended, started) DESC""",
+        (since, since, since, MAX_PLAUSIBLE_MINUTES)
+    ).fetchall()
+    return [
+        {
+            "workout_id": r[0], "user_id": r[1], "email": r[2], "split": r[3], "started_at": r[4], "ended_at": r[5],
+            "minutes": r[6] if r[6] is not None and 0 <= r[6] <= MAX_PLAUSIBLE_MINUTES else None, "sets": r[7],
+        }
+        for r in rows
+    ]
+
+
 def backup_info() -> dict:
     files = sorted(_backup_dir().glob("workout_tracker_*.db")) if _backup_dir().exists() else []
     if not files:
@@ -61,7 +94,7 @@ def backup_info() -> dict:
     return {"count": len(files), "latest": mtime.strftime("%Y-%m-%d %H:%M UTC"), "latest_age_hours": round(age, 1)}
 
 
-def collect_stats() -> dict:
+def collect_stats(tz_offset: int = 0) -> dict:
     with get_connection() as conn:
         users = {
             "total": _scalar(conn, "SELECT COUNT(*) FROM users"),
@@ -84,6 +117,7 @@ def collect_stats() -> dict:
             "body_weights": _scalar(conn, "SELECT COUNT(*) FROM body_weights"),
         }
         in_progress_now = active_workouts(conn)
+        done_today = completed_today(conn, day_start_utc(tz_offset))
         signups = _daily_series(
             conn, "SELECT date(created_at), COUNT(*) FROM users WHERE created_at >= datetime('now', ?) GROUP BY 1", SERIES_DAYS)
         workouts_daily = _daily_series(
@@ -95,6 +129,7 @@ def collect_stats() -> dict:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "users": users,
         "in_progress_now": in_progress_now,
+        "completed_today": done_today,
         "workouts": workouts,
         "signups_daily": signups,
         "workouts_daily": workouts_daily,
