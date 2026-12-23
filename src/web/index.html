@@ -106,6 +106,25 @@
     .text-danger { color: var(--danger); } .text-danger-soft { color: var(--danger-soft); }
     .text-warn { color: var(--warn); } .text-good { color: var(--good); }
     .border-line { border-color: var(--line); } .border-soft { border-color: var(--soft); } .border-mid { border-color: var(--mid); }
+    /* Schermata di allenamento: numeri grandi modificabili e comandi comodi con una mano */
+    .aw-step { width: 68px; height: 58px; flex: none; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--line);
+               color: var(--fg); font-size: 19px; font-weight: 700; touch-action: manipulation; }
+    .aw-step:active { transform: scale(.96); }
+    .aw-number { min-width: 0; background: transparent; border: 0; border-bottom: 2px dotted var(--faint); border-radius: 0; padding: 0; color: var(--fg);
+                 font-weight: 700; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: none; font-variant-numeric: tabular-nums; }
+    .aw-kg { font-size: 44px; }
+    .aw-number:focus { border-bottom: 2px solid var(--brand); }
+    .aw-number::placeholder { color: var(--faint); }
+    .aw-chip { flex: 1; height: 44px; border-radius: 14px; background: var(--surface-2); color: var(--fg); font-size: 15px; font-weight: 600; touch-action: manipulation; }
+    .aw-chip-on { background: var(--fg); color: var(--bg); }
+    #aw-save:disabled { opacity: .6; }
+    #aw-nav { position: sticky; bottom: calc(49px + env(safe-area-inset-bottom)); z-index: 20; display: grid;
+              grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; padding: 8px 0; }
+    .aw-go { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; font-size: 14px; font-weight: 600; touch-action: manipulation; }
+    @media (max-width: 360px) { .aw-step { width: 58px; font-size: 17px; } .aw-kg { font-size: 34px; } }
+    /* Sui telefoni bassi la barra degli esercizi scorre con la pagina: fissa, coprirebbe «Salva serie» */
+    @media (max-height: 720px) { #aw-nav { position: static; } }
+    .in-workout #install-banner { display: none; }
     .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ph-faint::placeholder { color: var(--faint); }
 
@@ -273,82 +292,81 @@
           <div id="splits-grid" class="grid grid-cols-2 gap-3"></div>
         </div>
 
-        <!-- Workout in corso -->
-        <div id="active-workout-view" class="hidden space-y-4">
+        <!-- Workout in corso: un esercizio alla volta -->
+        <div id="active-workout-view" class="hidden space-y-3" style="margin-top:0">
 
-          <div class="card space-y-3">
-            <div class="flex justify-between items-center">
-              <div class="flex items-center gap-2">
-                <span id="active-split-badge" class="bg-blue-500/20 text-accent text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider"></span>
-                <span class="text-xs font-semibold text-muted tabular-nums">⏱ <span id="active-timer">00:00</span></span>
+          <div class="flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span id="active-split-badge" class="text-base font-bold text-fg truncate"></span>
+              <span id="active-timer" class="text-sm text-muted tabular-nums shrink-0">00:00</span>
+            </div>
+            <button onclick="endWorkout()" class="bg-red-500/15 active:scale-95 text-danger text-sm font-semibold rounded-full transition shrink-0" style="height:40px; padding:0 16px">Termina</button>
+          </div>
+
+          <!-- Allenamento libero ancora vuoto -->
+          <div id="aw-empty" class="hidden card space-y-3">
+            <p class="text-sm font-semibold text-fg-2">Allenamento libero</p>
+            <p class="text-xs text-muted">Aggiungi il primo esercizio per cominciare.</p>
+            <button class="btn-primary" onclick="openWorkoutList()">Aggiungi un esercizio</button>
+          </div>
+
+          <div id="aw-exercise" class="space-y-3">
+            <div id="aw-segments" class="flex" style="gap:5px"></div>
+
+            <div>
+              <h2 id="aw-name" class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere"></h2>
+              <p id="aw-note" class="text-sm text-muted mt-1"></p>
+              <p id="aw-last" class="text-sm text-warn mt-1" style="min-height:20px"></p>
+            </div>
+
+            <div class="card space-y-3">
+              <div class="flex justify-between items-center gap-3 text-sm">
+                <span id="aw-set-number" class="font-bold text-fg shrink-0"></span>
+                <span id="aw-set-last" class="text-warn text-right min-w-0"></span>
               </div>
-              <button onclick="endWorkout()" class="bg-red-500/15 hover:bg-red-500/25 active:scale-95 text-danger text-xs font-semibold px-3 py-1.5 rounded-full transition">Termina</button>
-            </div>
-            <div id="routine-reminder" class="text-xs text-fg-3 leading-relaxed bg-surface-2-60 p-3 rounded-2xl border border-soft space-y-1"></div>
-          </div>
 
-          <div class="space-y-2">
-            <label class="text-[11px] text-muted uppercase font-bold tracking-wider px-1">Seleziona Esercizio</label>
-            <div id="exercise-buttons" class="flex flex-wrap gap-2"></div>
-            <div class="flex gap-2 pt-1">
-              <input id="custom-exercise" list="exercise-suggestions" class="field" style="padding: 10px 12px; font-size: 14px;" placeholder="Altro esercizio…" maxlength="100" onfocus="loadExerciseSuggestions()" />
-              <datalist id="exercise-suggestions"></datalist>
-              <button class="btn-secondary" onclick="useCustomExercise()">Usa</button>
-            </div>
-          </div>
-
-          <div class="card space-y-3">
-            <div class="flex justify-between items-center px-1">
-              <span class="text-xs font-semibold text-muted">Target</span>
-              <span class="text-xs font-bold text-accent" id="selected-ex-label">Nessun esercizio selezionato</span>
-            </div>
-
-            <div id="prev-perf-banner" class="hidden bg-surface-2-70 border border-mid rounded-2xl p-3 space-y-1 transition-all">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-muted uppercase font-semibold tracking-wider">Ultima prestazione</span>
-                <span id="prev-perf-date" class="text-muted font-medium"></span>
+              <div>
+                <div class="flex justify-between items-center gap-2">
+                  <button type="button" id="aw-minus" class="aw-step" onclick="stepWeight(-1)"></button>
+                  <label class="flex justify-center min-w-0" style="gap:5px; align-items:baseline">
+                    <input id="aw-weight" class="aw-number aw-kg" style="width:122px" type="text" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="0" aria-label="Peso in kg"
+                      onfocus="this.select()" oninput="editDraft({ weight: this.value })" onkeydown="if (event.key === 'Enter') this.blur()" />
+                    <span class="text-base text-muted">kg</span>
+                  </label>
+                  <button type="button" id="aw-plus" class="aw-step" onclick="stepWeight(1)"></button>
+                </div>
+                <p id="aw-hint" class="text-xs text-center" style="margin-top:8px; min-height:16px"></p>
               </div>
-              <div id="prev-perf-sets" class="text-xs font-semibold text-warn tracking-wide"></div>
-            </div>
 
-            <div class="grid grid-cols-2 gap-3">
-              <div class="bg-surface-2 p-2.5 rounded-2xl border border-soft focus-within:border-blue-500 transition">
-                <label class="block text-[10px] uppercase font-bold text-muted tracking-wider mb-1">Peso (kg)</label>
-                <input id="inp-weight" type="number" step="0.5" min="0" placeholder="0 (libero)" class="w-full bg-transparent text-lg font-bold text-fg ph-faint focus:outline-none" />
+              <div class="flex justify-between items-center gap-2">
+                <button type="button" class="aw-step" onclick="stepReps(-1)" aria-label="Diminuisci">−</button>
+                <div class="text-center min-w-0">
+                  <input id="aw-reps" class="aw-number" style="width:96px; font-size:34px" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0" aria-label="Ripetizioni o secondi"
+                    onfocus="this.select()" oninput="editDraft({ reps: this.value })" onkeydown="if (event.key === 'Enter') this.blur()" />
+                  <button type="button" id="aw-unit" class="text-xs text-muted block w-full" style="padding:8px 0 4px" onclick="toggleTimed()"></button>
+                </div>
+                <button type="button" class="aw-step" onclick="stepReps(1)" aria-label="Aumenta">+</button>
               </div>
-              <div class="bg-surface-2 p-2.5 rounded-2xl border border-soft focus-within:border-blue-500 transition">
-                <label class="block text-[10px] uppercase font-bold text-muted tracking-wider mb-1">Reps o Secondi</label>
-                <input id="inp-reps" type="text" placeholder="es. 8,8,6 o 60s" class="w-full bg-transparent text-lg font-bold text-fg ph-faint focus:outline-none" />
+
+              <div class="flex items-center" style="gap:6px">
+                <span class="text-xs text-muted shrink-0" style="width:32px">RIR</span>
+                <div id="aw-rir" class="flex flex-1" style="gap:6px"></div>
               </div>
+
+              <button type="button" id="aw-save" class="btn-primary" style="min-height:54px; font-size:16px" onclick="saveSet()"></button>
             </div>
 
-            <div class="bg-surface-2 p-2.5 rounded-2xl border border-soft focus-within:border-blue-500 transition">
-              <label class="block text-[10px] uppercase font-bold text-muted tracking-wider mb-1" for="inp-rir">RIR</label>
-              <input id="inp-rir" type="text" inputmode="numeric" placeholder="es. 2 oppure 2,1,0" class="w-full bg-transparent text-lg font-bold text-fg ph-faint focus:outline-none" />
+            <div id="aw-done">
+              <div id="aw-sets" class="flex flex-wrap gap-2"></div>
+              <button type="button" class="link" style="color:var(--muted); padding:10px 0" onclick="undoLastSet()">Annulla ultima</button>
             </div>
 
-            <button onclick="submitSets()" class="w-full bg-[#0A84FF] active:bg-blue-600 active:scale-[0.98] py-3.5 rounded-2xl font-bold text-sm text-fg shadow-lg shadow-blue-500/20 transition flex items-center justify-center space-x-2">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              <span>Registra Serie</span>
-            </button>
-          </div>
-
-          <div class="card space-y-3">
-            <div class="flex justify-between items-center px-1">
-              <h3 class="text-xs font-bold text-fg-3 uppercase tracking-wider">Log Allenamento Odierno</h3>
-              <button onclick="undoLast()" class="text-xs font-semibold text-danger hover:text-red-300 active:scale-95 transition">↩️ Annulla Ultimo</button>
+            <div id="aw-nav" class="bg-app border-t border-line">
+              <button type="button" id="aw-prev" class="aw-go text-muted" onclick="goExercise(-1)"></button>
+              <button type="button" id="aw-list" class="btn-secondary" style="min-height:42px" onclick="openWorkoutList()"></button>
+              <button type="button" id="aw-next" class="aw-go text-brand" style="justify-content:flex-end" onclick="goExercise(1)"></button>
             </div>
-            <div id="current-sets-list" class="text-xs text-muted space-y-2"></div>
-            <p class="text-[10px] text-faint px-1">Tocca una serie per correggerla o eliminarla.</p>
           </div>
-
-          <div class="card space-y-2">
-            <label class="label" for="workout-notes">Note sull'allenamento</label>
-            <textarea id="workout-notes" class="field" rows="2" maxlength="1000" placeholder="Sonno, dolori, sensazioni…" onblur="saveActiveNotes()"></textarea>
-          </div>
-
         </div>
       </section>
 
@@ -670,6 +688,28 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE: ELENCO ESERCIZI E NOTE DELL'ALLENAMENTO IN CORSO ==================== -->
+  <div id="workout-list-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
+    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
+      <div class="card space-y-4">
+        <div class="flex justify-between items-center">
+          <h3 class="text-lg font-bold">Esercizi</h3>
+          <button class="link" style="padding:10px 0" onclick="closeModal('workout-list-modal')">Chiudi</button>
+        </div>
+        <div id="aw-list-items"></div>
+        <form class="flex gap-2" onsubmit="event.preventDefault(); useCustomExercise();">
+          <input id="custom-exercise" list="exercise-suggestions" class="field" style="padding:10px 12px" placeholder="Aggiungi un esercizio…" aria-label="Aggiungi un esercizio" maxlength="100" autocomplete="off" onfocus="loadExerciseSuggestions()" />
+          <datalist id="exercise-suggestions"></datalist>
+          <button type="submit" class="btn-secondary shrink-0">Aggiungi</button>
+        </form>
+        <div>
+          <label class="label" for="workout-notes">Note sull'allenamento</label>
+          <textarea id="workout-notes" class="field" rows="3" maxlength="1000" placeholder="Sonno, dolori, sensazioni…" onblur="saveActiveNotes()"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODALE: NOTE DELL'ALLENAMENTO (STORICO) ==================== -->
   <div id="notes-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
     <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
@@ -707,6 +747,11 @@
     let routines = [];
     let activeData = { active: false };
     let selectedExercise = "";
+    let drafts = {};            // modifiche non ancora salvate, per esercizio
+    let lastSessions = {};      // sessione precedente, per esercizio
+    let addedExercises = [];    // aggiunti durante l'allenamento e ancora senza serie
+    let draftsWorkoutId = null; // allenamento a cui si riferiscono i tre dati qui sopra
+    let savingSet = false;
     let currentTab = "workout";
     let chartInstance = null;
     let progressDays = 30;          // periodo delle pagine scheda/esercizio (0 = tutto)
@@ -820,6 +865,7 @@
       progressRoutineId = null;
       progressRows = [];
       exerciseData = null;
+      draftsWorkoutId = null;
       suggestionsLoaded = false;
       setIndex = {};
       historyItems = [];
@@ -941,27 +987,9 @@
     function formatSet(s) {
       // Il RIR compare solo se è stato inserito (0 è un valore valido: cedimento)
       const rir = s.rir === null || s.rir === undefined ? "" : ` · RIR ${s.rir}`;
-      if (s.duration) return (s.weight > 0 ? `${s.weight}kg × ${s.duration}s` : `${s.duration}s`) + rir;
-      if (s.weight && s.weight > 0) return `${s.weight}kg × ${s.reps}` + rir;
+      if (s.duration) return (s.weight > 0 ? `${kgText(s.weight)} kg × ${s.duration}s` : `${s.duration}s`) + rir;
+      if (s.weight && s.weight > 0) return `${kgText(s.weight)} kg × ${s.reps}` + rir;
       return `${s.reps} reps` + rir;
-    }
-
-    // RIR facoltativo: "" -> nessun valore; "2" -> uguale per tutte le serie; "2,1,0" -> uno per serie.
-    // Restituisce un array lungo `count` (null = non inserito) oppure una stringa di errore.
-    function parseRir(raw, count) {
-      const text = (raw || "").trim();
-      if (!text) return Array(count).fill(null);
-      const parts = text.split(/[\s,;]+/).filter(Boolean);
-      const values = [];
-      for (const part of parts) {
-        if (!/^\d+$/.test(part)) return "Il RIR deve essere un numero intero da 0 a 10.";
-        const v = parseInt(part, 10);
-        if (v > 10) return "Il RIR deve essere un numero intero da 0 a 10.";
-        values.push(v);
-      }
-      if (values.length === 1) return Array(count).fill(values[0]);
-      if (values.length !== count) return `Hai inserito ${count} serie ma ${values.length} valori di RIR: mettine uno solo o uno per serie.`;
-      return values;
     }
 
     function fmtClock(totalSeconds) {
@@ -1008,9 +1036,76 @@
       return (activeData.routine && activeData.routine.exercises || []).map(e => e.name);
     }
 
+    // ============================ Allenamento in corso ============================
+    // Un esercizio alla volta (selectedExercise). Per ogni esercizio:
+    //  - lastSessions: serie dell'ultima sessione in cui è stato fatto (null = mai fatto, assente = non ancora caricata)
+    //  - drafts: ciò che l'utente ha cambiato ma non ancora salvato; resta anche passando a un altro esercizio
+    // Regola del peso: 1) quello scritto dall'utente; 2) quello dell'ultima serie di oggi; 3) il più alto della
+    // sessione precedente. Quindi il valore automatico compare solo finché non si tocca il peso né si salva una serie.
+    const exKey = (name) => String(name || "").trim().toLowerCase();
+    const parseKg = (text) => { const v = parseFloat(String(text).replace(",", ".")); return isNaN(v) ? 0 : v; };
+    const kgText = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
+
+    // Esercizi della scheda + quelli già registrati oggi + quelli appena aggiunti, senza doppioni
+    function workoutExercises() {
+      const seen = new Set(), names = [];
+      [...routineExerciseNames(), ...(activeData.sets || []).map(s => s.exercise), ...addedExercises].forEach(name => {
+        if (!seen.has(exKey(name))) { seen.add(exKey(name)); names.push(name); }
+      });
+      return names;
+    }
+    const todaySets = (name) => (activeData.sets || []).filter(s => exKey(s.exercise) === exKey(name));
+
+    function exerciseState() {
+      const key = exKey(selectedExercise), draft = drafts[key] || {};
+      const today = todaySets(selectedExercise), last = lastSessions[key];
+      const lastToday = today[today.length - 1];
+      const same = last ? last.sets[today.length] : null;                     // la stessa serie, l'altra volta
+      const model = same || (last ? last.sets[last.sets.length - 1] : null);  // oltre quelle dell'altra volta: l'ultima
+      const isTimed = (s) => s.duration !== null && s.duration !== undefined;
+      const timed = draft.timed ?? (lastToday ? isTimed(lastToday) : model ? isTimed(model) : false);
+
+      let weight = "", hint = "", auto = false;
+      if (draft.weight !== undefined) weight = draft.weight;
+      else if (lastToday) weight = kgText(lastToday.weight);
+      else if (last) weight = kgText(Math.max(...last.sets.map(s => s.weight)));
+
+      if (lastToday && parseKg(weight) === lastToday.weight) hint = "come la serie precedente";
+      else if (draft.weight !== undefined) hint = "modificato da te";
+      else if (last === null) hint = "prima volta: tocca il numero per scrivere il peso";
+      else if (last) { auto = true; hint = parseKg(weight) > 0 ? `il più alto del ${fmtDateShort(last.date)}` : "a corpo libero"; }
+
+      const suggested = model ? (timed ? model.duration : model.reps) : null;
+      return {
+        key, draft, today, last, same, timed, weight, hint, auto,
+        reps: draft.reps ?? (suggested ? String(suggested) : ""),
+        rir: draft.rir ?? null
+      };
+    }
+
+    function editDraft(change) {
+      const key = exKey(selectedExercise);
+      drafts[key] = { ...drafts[key], ...change };
+      renderExercise();
+    }
+
+    // Sotto i 20 kg (manubri, cavi) il passo è 2,5 kg, da 20 in su è 5
+    const weightStep = (kg, direction) => (direction > 0 ? kg < 20 : kg <= 20) ? 2.5 : 5;
+    function stepWeight(direction) {
+      const kg = parseKg(exerciseState().weight);
+      editDraft({ weight: kgText(Math.max(0, kg + direction * weightStep(kg, direction))) });
+    }
+    function stepReps(direction) {
+      const { reps, timed } = exerciseState(), step = timed ? 5 : 1;
+      editDraft({ reps: String(Math.max(step, (parseInt(reps, 10) || 0) + direction * step)) });
+    }
+    function toggleTimed() { editDraft({ timed: !exerciseState().timed, reps: undefined }); }
+    function pickRir(value) { editDraft({ rir: exerciseState().rir === value ? null : value }); }
+
     function renderWorkoutTab() {
       const noView = $("no-workout-view");
       const actView = $("active-workout-view");
+      document.body.classList.toggle("in-workout", !!activeData.active);
 
       if (!activeData.active) {
         stopTimer();
@@ -1039,82 +1134,135 @@
       noView.classList.add("hidden");
       actView.classList.remove("hidden");
       $("active-split-badge").textContent = activeData.split;
-
-      const reminder = $("routine-reminder");
-      const exercises = activeData.routine ? activeData.routine.exercises : [];
-      if (exercises.length) {
-        reminder.innerHTML = exercises.map(e =>
-          `<div><span class="font-semibold text-fg-2">• ${esc(e.name)}</span>${e.note ? ` <span class="text-muted">— ${esc(e.note)}</span>` : ""}</div>`
-        ).join("");
-      } else {
-        reminder.textContent = "Allenamento libero: scegli un esercizio qui sotto o scrivine uno tuo.";
-      }
-
-      renderExerciseChips();
-
-      // Serie registrate oggi raggruppate per esercizio, nell'ordine di esecuzione
-      const grouped = {};
-      activeData.sets.forEach(s => { (grouped[s.exercise] = grouped[s.exercise] || []).push(s); });
-      const list = $("current-sets-list");
-      list.innerHTML = Object.keys(grouped).length
-        ? Object.entries(grouped).map(([ex, sets]) => `
-            <div class="bg-surface-2-50 p-2.5 rounded-2xl border border-soft">
-              <span class="font-bold text-fg-2 block mb-1.5">${esc(ex)}</span>
-              <div class="flex flex-wrap gap-1.5">${sets.map(setPillHtml).join("")}</div>
-            </div>
-          `).join("")
-        : "<div class='text-faint py-1'>Nessuna serie registrata in questa sessione.</div>";
-
       startTimer(activeData.elapsed_seconds);
       const notesBox = $("workout-notes");
       if (document.activeElement !== notesBox) notesBox.value = activeData.notes || "";
-    }
 
-    function renderExerciseChips() {
-      // Esercizi della scheda + quelli già registrati oggi che non ne fanno parte
-      const names = routineExerciseNames();
-      const known = new Set(names.map(n => n.toLowerCase()));
-      (activeData.sets || []).forEach(s => {
-        if (!known.has(s.exercise.toLowerCase())) { known.add(s.exercise.toLowerCase()); names.push(s.exercise); }
-      });
-
-      const container = $("exercise-buttons");
-      container.innerHTML = "";
-      names.forEach(ex => {
-        const b = document.createElement("button");
-        const isSel = selectedExercise.toLowerCase() === ex.toLowerCase();
-        b.className = `px-3.5 py-2 rounded-2xl text-xs font-semibold border transition active:scale-95 ${
-          isSel
-            ? 'bg-[#0A84FF] border-[#0A84FF] text-white shadow-md shadow-blue-500/20'
-            : 'bg-surface border-line text-fg-3'
-        }`;
-        b.textContent = ex;
-        b.onclick = () => selectExercise(ex);
-        container.appendChild(b);
-      });
-      $("selected-ex-label").textContent = selectedExercise || "Nessun esercizio selezionato";
-    }
-
-    const selectExercise = guard(async (name) => {
-      selectedExercise = name;
-      renderExerciseChips();
-
-      // Prestazione precedente (progressive overload)
-      const banner = $("prev-perf-banner");
-      banner.classList.add("hidden");
-      const prev = await api(`/api/exercises/${encodeURIComponent(name)}/last`);
-      if (selectedExercise === name && prev && prev.date) {
-        $("prev-perf-date").textContent = prev.date;
-        $("prev-perf-sets").textContent = prev.sets.map(formatSet).join("   •   ");
-        banner.classList.remove("hidden");
+      // Un altro allenamento (o il primo): si riparte puliti
+      if (draftsWorkoutId !== activeData.id) {
+        draftsWorkoutId = activeData.id;
+        drafts = {}; lastSessions = {}; addedExercises = []; selectedExercise = "";
       }
-    });
+      const names = workoutExercises();
+      $("aw-empty").classList.toggle("hidden", names.length > 0);
+      $("aw-exercise").classList.toggle("hidden", !names.length);
+      renderWorkoutList();
+      if (!names.length) return;
+      if (!names.some(n => exKey(n) === exKey(selectedExercise))) {
+        // Riaprendo l'app si torna all'esercizio dell'ultima serie registrata
+        const sets = activeData.sets, latest = sets.reduce((a, b) => (!a || b.id > a.id ? b : a), null);
+        selectExercise(latest ? latest.exercise : names[0]);
+      } else renderExercise();
+    }
 
+    function renderExercise() {
+      const s = exerciseState(), names = workoutExercises();
+      const index = names.findIndex(n => exKey(n) === s.key);
+      const inRoutine = (activeData.routine && activeData.routine.exercises || []).find(e => exKey(e.name) === s.key);
+
+      $("aw-segments").innerHTML = names.map((n, i) => `
+        <button type="button" onclick="goExercise(${i - index})" aria-label="${esc(n)}" class="flex-1" style="height:28px; min-width:0">
+          <span class="block" style="height:5px; border-radius:3px; background:${i === index ? "var(--fg)" : todaySets(n).length ? "var(--brand)" : "var(--seg-bg)"}"></span>
+        </button>`).join("");
+      $("aw-name").textContent = names[index];
+      $("aw-note").textContent = inRoutine ? inRoutine.note : "Fuori scheda";
+      $("aw-note").classList.toggle("hidden", inRoutine ? !inRoutine.note : !activeData.routine);
+      $("aw-last").textContent = s.last ? `${fmtDateShort(s.last.date)}: ${compactSets(s.last.sets)}` : s.last === null ? "Mai fatto prima" : "";
+
+      $("aw-set-number").textContent = `Serie ${s.today.length + 1}`;
+      $("aw-set-last").textContent = s.same ? `l'altra volta ${formatSet(s.same)}` : s.last ? "una in più dell'altra volta" : "";
+
+      // Il valore si riscrive solo se cambia: così il cursore non salta mentre l'utente scrive
+      const setValue = (id, value) => { if ($(id).value !== value) $(id).value = value; };
+      setValue("aw-weight", s.weight);
+      setValue("aw-reps", s.reps);
+      const kg = parseKg(s.weight);
+      [["aw-minus", -1, "Togli"], ["aw-plus", 1, "Aggiungi"]].forEach(([id, direction, verb]) => {
+        const step = kgText(weightStep(kg, direction));
+        $(id).textContent = (direction > 0 ? "+" : "−") + step;
+        $(id).setAttribute("aria-label", `${verb} ${step} kg`);
+      });
+      $("aw-hint").textContent = s.hint;
+      $("aw-hint").style.color = s.auto ? "var(--warn)" : "var(--muted)";
+      $("aw-unit").textContent = s.timed ? "secondi ⇄" : "ripetizioni ⇄";
+      $("aw-unit").setAttribute("aria-label", s.timed ? "Secondi: passa a ripetizioni" : "Ripetizioni: passa a secondi");
+      $("aw-rir").innerHTML = [0, 1, 2, 3, 4].map(v =>
+        `<button type="button" onclick="pickRir(${v})" aria-pressed="${s.rir === v}" class="aw-chip${s.rir === v ? " aw-chip-on" : ""}">${v}</button>`).join("");
+      $("aw-save").textContent = `Salva serie ${s.today.length + 1}`;
+
+      $("aw-done").classList.toggle("hidden", !s.today.length);
+      $("aw-sets").innerHTML = s.today.map(set => {
+        setIndex[set.id] = set;
+        return `<button type="button" onclick="openSetEditor(${Number(set.id)})" class="btn-secondary tabular-nums" style="min-height:42px">${esc(formatSet(set))}</button>`;
+      }).join("");
+
+      const go = (id, name, html) => { $(id).innerHTML = name ? html(esc(name)) : ""; $(id).disabled = !name; };
+      go("aw-prev", names[index - 1], n => `<span aria-hidden="true">‹</span><span class="truncate">${n}</span>`);
+      go("aw-next", names[index + 1], n => `<span class="truncate">${n}</span><span aria-hidden="true">›</span>`);
+      $("aw-list").textContent = `Elenco ${index + 1}/${names.length}`;
+    }
+
+    // Sessione precedente di un esercizio. Se il caricamento non riesce si può comunque registrare a mano.
+    async function loadLastSession(name) {
+      const key = exKey(name), workoutId = activeData.id;
+      if (!name || key in lastSessions) return;
+      try {
+        const data = await api(`/api/exercises/${encodeURIComponent(name)}/last`);
+        if (activeData.id !== workoutId) return;
+        lastSessions[key] = data && data.date ? data : null;
+        if (exKey(selectedExercise) === key) renderExercise();
+      } catch (e) { /* senza rete: nessun valore automatico, si riprova alla prossima apertura */ }
+    }
+
+    function selectExercise(name) {
+      selectedExercise = name;
+      renderExercise();
+      const names = workoutExercises(), index = names.findIndex(n => exKey(n) === exKey(name));
+      loadLastSession(name);
+      loadLastSession(names[index + 1]);   // il prossimo è già pronto quando ci si arriva
+    }
+
+    function goExercise(delta) {
+      const names = workoutExercises(), index = names.findIndex(n => exKey(n) === exKey(selectedExercise)) + delta;
+      if (!delta || index < 0 || index >= names.length) return;
+      if (document.activeElement) document.activeElement.blur();
+      selectExercise(names[index]);
+      window.scrollTo(0, 0);
+    }
+
+    // ---- Elenco esercizi e note ----
+    function renderWorkoutList() {
+      $("aw-list-items").innerHTML = workoutExercises().map((name, i) => {
+        const sets = todaySets(name);
+        const inRoutine = (activeData.routine && activeData.routine.exercises || []).find(e => exKey(e.name) === exKey(name));
+        return `
+          <button type="button" onclick="pickFromList(${i})" class="w-full text-left border-b border-soft" style="padding:12px 0">
+            <span class="block text-base text-fg ${exKey(name) === exKey(selectedExercise) ? "font-bold" : "font-medium"}">${esc(name)}</span>
+            <span class="block text-xs mt-1 ${sets.length ? "text-accent font-semibold" : "text-muted"}">${esc(sets.length ? compactSets(sets) : (inRoutine && inRoutine.note) || "Da fare")}</span>
+          </button>`;
+      }).join("");
+    }
+    function openWorkoutList() {
+      renderWorkoutList();
+      $("workout-list-modal").classList.remove("hidden");
+    }
+    function pickFromList(i) {
+      closeModal("workout-list-modal");
+      selectExercise(workoutExercises()[i]);
+      window.scrollTo(0, 0);
+    }
     function useCustomExercise() {
-      const value = $("custom-exercise").value.trim();
+      const value = $("custom-exercise").value.trim().replace(/\s+/g, " ");
       if (!value) return toast("Scrivi il nome dell'esercizio.");
       $("custom-exercise").value = "";
-      selectExercise(value);
+      const existing = workoutExercises().find(n => exKey(n) === exKey(value));
+      if (!existing) addedExercises.push(value);
+      closeModal("workout-list-modal");
+      selectedExercise = existing || value;
+      $("aw-empty").classList.add("hidden");
+      $("aw-exercise").classList.remove("hidden");
+      selectExercise(selectedExercise);
+      window.scrollTo(0, 0);
     }
 
     const loadExerciseSuggestions = guard(async () => {
@@ -1127,52 +1275,36 @@
     const startWorkout = guard(async (routineId) => {
       await post("/api/workout/start", { routine_id: routineId });
       selectedExercise = "";
-      $("prev-perf-banner").classList.add("hidden");
       await refreshActiveWorkout();
+      window.scrollTo(0, 0);
     });
 
-    const submitSets = guard(async () => {
-      if (!selectedExercise) return toast("Seleziona prima un esercizio!");
-
-      const weightInput = $("inp-weight").value.trim();
-      const valRaw = $("inp-reps").value.trim().toLowerCase();
-      if (!valRaw) return toast("Inserisci ripetizioni (es. 8,8,6) o tempo (es. 60s)!");
-
-      const parsedWeight = weightInput !== "" ? parseFloat(weightInput) : 0.0;
-      const weight = isNaN(parsedWeight) || parsedWeight < 0 ? 0.0 : parsedWeight;
-      const parts = valRaw.split(/[\s,]+/).filter(Boolean);
-      const setsPayload = [];
-
-      for (const part of parts) {
-        if (part.includes("s") || part.includes("m")) {
-          let sec = 0;
-          const m = part.match(/(\d+)m/);
-          if (m) sec += parseInt(m[1]) * 60;
-          const s = part.match(/(\d+)s/);
-          if (s) sec += parseInt(s[1]);
-          // Il peso resta registrato anche per le serie a tempo (es. plank zavorrato)
-          if (sec > 0) setsPayload.push({ weight: weight, reps: 0, duration: sec });
-        } else {
-          const reps = parseInt(part);
-          if (!isNaN(reps) && reps > 0) setsPayload.push({ weight: weight, reps: reps, duration: null });
-        }
+    const saveSet = guard(async () => {
+      if (savingSet) return;   // doppio tocco: la serie non va salvata due volte
+      const s = exerciseState(), name = selectedExercise;
+      const weightText = s.weight.trim().replace(",", ".");
+      if (weightText && !/^\d*\.?\d+$|^\d+\.$/.test(weightText)) return toast("Il peso non è valido.");
+      if (!/^\d+$/.test(s.reps.trim()) || Number(s.reps) < 1) return toast(s.timed ? "Inserisci i secondi." : "Inserisci le ripetizioni.");
+      const amount = Number(s.reps);
+      savingSet = true;
+      $("aw-save").disabled = true;
+      try {
+        await post("/api/workout/sets", { exercise: name, sets: [{
+          weight: parseKg(weightText), reps: s.timed ? 0 : amount, duration: s.timed ? amount : null, rir: s.rir
+        }] });
+        drafts[s.key] = {};    // da qui il peso segue l'ultima serie salvata
+        if (document.activeElement) document.activeElement.blur();
+        await refreshActiveWorkout();
+      } finally {
+        savingSet = false;
+        $("aw-save").disabled = false;
       }
-
-      if (!setsPayload.length) return toast("Nessun dato valido inserito.");
-
-      const rirValues = parseRir($("inp-rir").value, setsPayload.length);
-      if (typeof rirValues === "string") return toast(rirValues);
-      setsPayload.forEach((set, i) => { set.rir = rirValues[i]; });
-
-      await post("/api/workout/sets", { exercise: selectedExercise, sets: setsPayload });
-      $("inp-reps").value = "";
-      $("inp-rir").value = "";
-      await refreshActiveWorkout();
     });
 
-    const undoLast = guard(async () => {
-      if (!confirm("Annullare l'ultimo esercizio inserito?")) return;
-      await api("/api/workout/sets/last", { method: "DELETE" });
+    const undoLastSet = guard(async () => {
+      const sets = todaySets(selectedExercise), last = sets[sets.length - 1];
+      if (!last || !confirm(`Eliminare la serie ${formatSet(last)}?`)) return;
+      await api(`/api/sets/${last.id}`, { method: "DELETE" });
       await refreshActiveWorkout();
     });
 
@@ -1180,7 +1312,6 @@
       if (!confirm("Concludere la sessione di allenamento?")) return;
       await post("/api/workout/end");
       selectedExercise = "";
-      $("prev-perf-banner").classList.add("hidden");
       await refreshActiveWorkout();
       toast("Allenamento concluso. Ottimo lavoro!", "ok");
     });
