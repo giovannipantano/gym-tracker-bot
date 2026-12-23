@@ -31,6 +31,7 @@ from src.pages import render_index
 from src.progress import (
     RELATIVE_COUNT,
     exercise_progress,
+    home_data,
     personal_stats,
     routine_progress,
     routines_overview,
@@ -183,6 +184,7 @@ class PasswordReq(BaseModel):
 
 class ProfileUpdateReq(BaseModel):
     marketing_opt_in: bool | None = None
+    display_name: str | None = Field(default=None, max_length=40)     # "" = togli il nome
 
 
 class ExerciseIn(BaseModel):
@@ -195,6 +197,10 @@ class RoutineIn(BaseModel):
     name: str = Field(max_length=50)
     notes: str = Field(default="", max_length=300)
     exercises: list[ExerciseIn] = Field(max_length=routine_store.MAX_EXERCISES)
+
+
+class RoutineOrderReq(BaseModel):
+    ids: list[int] = Field(max_length=routine_store.MAX_ROUTINES)
 
 
 class ImportCsvReq(BaseModel):
@@ -342,6 +348,8 @@ def api_me(user: dict = Depends(get_current_user)):
 def api_update_me(req: ProfileUpdateReq, user: dict = Depends(get_current_user)):
     if req.marketing_opt_in is not None:
         user_store.set_marketing_opt_in(user["id"], req.marketing_opt_in)
+    if req.display_name is not None:
+        user_store.set_display_name(user["id"], req.display_name)
     return _me_payload(user_store.get_user(user["id"]))
 
 
@@ -529,6 +537,14 @@ def api_add_template_routines(user: dict = Depends(get_current_user)):
         raise _routine_error(e)
 
 
+# Deve precedere la rotta con {routine_id}
+@app.put("/api/routines/order")
+def api_reorder_routines(req: RoutineOrderReq, user: dict = Depends(get_current_user)):
+    if not routine_store.reorder_routines(user["id"], req.ids):
+        raise HTTPException(status_code=409, detail="Le schede sono cambiate nel frattempo: riapri la pagina e riprova")
+    return routine_store.list_routines(user["id"])
+
+
 @app.put("/api/routines/{routine_id}")
 def api_update_routine(routine_id: int, req: RoutineIn, user: dict = Depends(get_current_user)):
     try:
@@ -547,6 +563,12 @@ def api_delete_routine(routine_id: int, user: dict = Depends(get_current_user)):
     if not routine_store.delete_routine(user["id"], routine_id):
         raise HTTPException(status_code=404, detail="Scheda non trovata")
     return {"status": "deleted"}
+
+
+# --- Schermata iniziale --------------------------------------------------------------
+@app.get("/api/home")
+def api_home(user: dict = Depends(get_current_user)):
+    return home_data(user["id"])
 
 
 # --- Allenamenti -------------------------------------------------------------------

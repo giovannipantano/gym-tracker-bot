@@ -1,5 +1,5 @@
 """
-Progressi per scheda e per esercizio, e statistiche personali (tab Progressi).
+Progressi per scheda e per esercizio, statistiche personali (tab Progressi) e schermata iniziale.
 
 Come leggere i dati:
 - «titolari» sono gli esercizi che la scheda contiene ADESSO; tutto il resto che è stato registrato durante
@@ -26,6 +26,7 @@ WEEKS = 12                        # settimane del grafico peso + allenamento
 STRENGTH_WINDOW_DAYS = 21         # finestra del livello di forza di un esercizio
 RELATIVE_COUNT = 3                # esercizi mostrati in «forza rispetto al peso»
 RELATIVE_WINDOW_DAYS = 90
+CALENDAR_DAYS = 400               # calendario della schermata iniziale: un anno abbondante
 
 
 def _key(name: str) -> str:
@@ -68,7 +69,7 @@ def _load_workouts(user_id: int, routines: list[dict]) -> list[dict]:
         if seconds is not None and not 0 <= seconds <= MAX_PLAUSIBLE_WORKOUT_SECONDS:
             seconds = None        # allenamento dimenticato aperto: durata senza significato
         workouts.append({
-            "start": start, "routine_id": routine_id, "seconds": seconds, "sets": sets_by_workout[workout_id],
+            "start": start, "routine_id": routine_id, "split": split, "seconds": seconds, "sets": sets_by_workout[workout_id],
         })
     return workouts
 
@@ -416,3 +417,54 @@ def set_strength_exercises(user_id: int, names: list[str]) -> bool:
             (json.dumps(list(unique.values()), ensure_ascii=False) if unique else None, user_id)
         )
     return True
+
+# ---------------------------------------------------------------------------
+# Schermata iniziale
+# ---------------------------------------------------------------------------
+
+def _next_routine(routines: list[dict], workouts: list[dict]) -> dict | None:
+    """La scheda che segue, nell'ordine dell'utente, l'ultima svolta. Gli allenamenti liberi non spostano il giro."""
+    if not routines:
+        return None
+    order = [r["id"] for r in routines]
+    last = next((w["routine_id"] for w in reversed(workouts) if w["routine_id"] in order), None)
+    if last is None:
+        return {"id": order[0], "after": None}
+    index = order.index(last)
+    return {"id": order[(index + 1) % len(order)], "after": routines[index]["name"]}
+
+
+def home_data(user_id: int) -> dict:
+    """Schede con i carichi dell'ultima volta, scheda in programma e allenamenti dell'ultimo anno per il calendario."""
+    routines = list_routines(user_id)
+    names = {r["id"]: r["name"] for r in routines}
+    workouts = _load_workouts(user_id, routines)
+    by_exercise = _by_exercise(workouts)
+
+    result = []
+    for routine in routines:
+        mine = [w for w in workouts if w["routine_id"] == routine["id"]]
+        seconds = [w["seconds"] for w in mine[-RECENT_SESSIONS:] if w["seconds"]]
+        exercises = []
+        for key, name in _titular(routine).items():
+            sessions = by_exercise.get(key)
+            top = max(sessions[-1][1], key=lambda s: (s["weight"], s["reps"], s["duration"] or 0)) if sessions else None
+            exercises.append({"name": name, "last": {k: top[k] for k in ("weight", "reps", "duration")} if top else None})
+        result.append({
+            "id": routine["id"], "name": routine["name"], "exercises": exercises,
+            "minutes": max(1, round(sum(seconds) / len(seconds) / 60)) if seconds else None,
+            "last_start": mine[-1]["start"] if mine else None,
+        })
+
+    return {
+        "routines": result,
+        "next": _next_routine(routines, workouts),
+        "workouts": [
+            {
+                "start": w["start"], "routine_id": w["routine_id"], "name": names.get(w["routine_id"], w["split"]),
+                "minutes": None if w["seconds"] is None else max(1, round(w["seconds"] / 60)),
+                "sets": len(w["sets"]), "volume": round(_workout_volume(w), 1),
+            }
+            for w in _between(workouts, CALENDAR_DAYS)
+        ],
+    }

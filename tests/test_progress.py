@@ -7,6 +7,7 @@ from src.database import end_active_workout, get_connection, init_db, log_sets_b
 from src.progress import (
     _trend,
     exercise_progress,
+    home_data,
     personal_stats,
     routine_progress,
     routines_overview,
@@ -262,3 +263,42 @@ def test_migration_adds_strength_exercises(make_user):
         conn.execute("ALTER TABLE users DROP COLUMN strength_exercises")
     init_db()
     assert personal_stats(uid, 30)["relative"]["custom"] is False
+
+
+# --- Schermata iniziale -------------------------------------------------------------------
+def test_home_next_routine_follows_the_order(make_user):
+    uid = make_user()
+    assert home_data(uid) == {"routines": [], "next": None, "workouts": []}
+    push, pull, legs = _routine(uid, "Push", "Panca"), _routine(uid, "Pull", "Trazioni"), _routine(uid, "Legs", "Squat")
+    assert home_data(uid)["next"] == {"id": push, "after": None}
+    _workout(uid, 9, push, "Push", {"Panca": [(80, 5)]})
+    assert home_data(uid)["next"] == {"id": pull, "after": "Push"}
+    _workout(uid, 5, None, "Allenamento libero", {"Corsa": [(0, 10)]})               # non sposta il giro
+    assert home_data(uid)["next"]["id"] == pull
+    _workout(uid, 3, legs, "Legs", {"Squat": [(100, 5)]})
+    assert home_data(uid)["next"] == {"id": push, "after": "Legs"}                   # dopo l'ultima si ricomincia
+    assert routines.reorder_routines(uid, [legs, pull, push]) is True
+    assert home_data(uid)["next"] == {"id": pull, "after": "Legs"}
+
+
+def test_home_routines_and_calendar(make_user):
+    uid = make_user()
+    push = _routine(uid, "Push", "Panca", "Plank", "Dip")
+    plank = [{"weight": 0, "reps": 0, "duration": d} for d in (60, 45)]
+    _workout(uid, 500, None, "Vecchio", {"Panca": [(100, 5)]})                        # fuori dal calendario
+    _workout(uid, 9, push, "Push", {"Panca": [(90, 5)]}, minutes=40)
+    _workout(uid, 2, push, "Push", {"Panca": [(80, 6), (70, 9)], "Plank": plank}, minutes=60)
+    _workout(uid, 1, None, "Allenamento libero", {"Curl": [(20, 10)]}, minutes=60 * 24)
+    data = home_data(uid)
+    routine = data["routines"][0]
+    assert routine["minutes"] == 50 and routine["last_start"] is not None
+    assert [e["last"] for e in routine["exercises"]] == [
+        {"weight": 80, "reps": 6, "duration": None}, {"weight": 0, "reps": 0, "duration": 60}, None]
+    assert [(w["name"], w["routine_id"], w["minutes"], w["sets"]) for w in data["workouts"]] == [
+        ("Push", push, 40, 1), ("Push", push, 60, 4), ("Allenamento libero", 0, None, 1)]
+
+
+def test_home_is_isolated(make_user):
+    a, b = make_user(), make_user()
+    _workout(a, 1, _routine(a, "Push", "Panca"), "Push", {"Panca": [(80, 5)]})
+    assert home_data(b) == {"routines": [], "next": None, "workouts": []}

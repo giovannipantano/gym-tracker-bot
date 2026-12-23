@@ -166,6 +166,18 @@ def update_routine(user_id: int, routine_id: int, name: str, notes: str, exercis
     return get_routine(user_id, routine_id)
 
 
+def reorder_routines(user_id: int, routine_ids: list[int]) -> bool:
+    """Nuovo ordine delle schede. L'elenco deve contenerle tutte, una volta sola: altrimenti False e non cambia nulla."""
+    if sorted(routine_ids) != sorted(r["id"] for r in list_routines(user_id)):
+        return False
+    with get_connection() as conn:
+        conn.executemany(
+            "UPDATE routines SET position = ? WHERE id = ? AND user_id = ?",
+            [(position, routine_id, user_id) for position, routine_id in enumerate(routine_ids)]
+        )
+    return True
+
+
 def delete_routine(user_id: int, routine_id: int) -> bool:
     """Gli allenamenti già registrati restano nello storico (routine_id diventa NULL)."""
     with get_connection() as conn:
