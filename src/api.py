@@ -28,6 +28,7 @@ from src.auth import (
     verify_unsubscribe_signature,
 )
 from src.catalog import MUSCLE_GROUPS
+from src.exercises import ExerciseError, rename_exercise, rename_preview
 from src.history import history_list, month_recap, workout_detail
 from src.pages import render_index
 from src.progress import (
@@ -203,6 +204,11 @@ class RoutineIn(BaseModel):
 
 class RoutineOrderReq(BaseModel):
     ids: list[int] = Field(max_length=routine_store.MAX_ROUTINES)
+
+
+class RenameExerciseReq(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    new_name: str = Field(min_length=1, max_length=60)
 
 
 class ImportCsvReq(BaseModel):
@@ -842,6 +848,23 @@ def api_progression(exercise: str, user: dict = Depends(get_current_user)):
         "volume": round(d[2], 1) if d[2] is not None else 0,
         "max_weight": round(d[3], 1) if d[3] is not None else 0
     } for d in data]
+
+
+# Rinominare un esercizio: prima si mostra cosa cambierebbe, poi si aggiorna tutto insieme
+@app.get("/api/exercises/rename-preview")
+def api_rename_preview(
+    name: str = Query(min_length=1, max_length=100), new_name: str = Query(min_length=1, max_length=60),
+    user: dict = Depends(get_current_user),
+):
+    return rename_preview(user["id"], name, new_name)
+
+
+@app.post("/api/exercises/rename")
+def api_rename_exercise(req: RenameExerciseReq, user: dict = Depends(get_current_user)):
+    try:
+        return rename_exercise(user["id"], req.name, req.new_name)
+    except ExerciseError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @app.get("/api/exercises/{exercise}/last")

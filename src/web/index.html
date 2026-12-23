@@ -317,7 +317,7 @@
 
           <!-- Allenamento libero ancora vuoto -->
           <div id="aw-empty" class="hidden card space-y-3">
-            <p class="text-sm font-semibold text-fg-2">Allenamento libero</p>
+            <p class="text-sm font-semibold text-fg-2">Nessun esercizio</p>
             <p class="text-xs text-muted">Aggiungi il primo esercizio per cominciare.</p>
             <button class="btn-primary" onclick="openWorkoutList()">Aggiungi un esercizio</button>
           </div>
@@ -522,18 +522,28 @@
 
 
       <!-- ==================== TAB 4: SCHEDE ==================== -->
-      <section id="tab-routines" class="hidden space-y-4">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-fg">Le tue schede</h2>
-          <p class="text-xs text-muted mt-1">Crea, modifica o importa i tuoi programmi di allenamento</p>
+      <section id="tab-routines" class="hidden">
+        <div id="routines-main" class="space-y-4">
+          <div>
+            <div class="flex justify-between items-center gap-3">
+              <h2 class="text-2xl font-bold tracking-tight text-fg">Schede</h2>
+              <button type="button" id="routines-order" class="hidden link" style="font-size:15px; padding:8px 0" onclick="toggleRoutinesOrder()"></button>
+            </div>
+            <p id="routines-hint" class="text-sm text-muted"></p>
+          </div>
+          <div id="routines-list" class="space-y-2"></div>
+          <p id="routines-swipe-hint" class="touch-only text-xs text-faint">Scorri una scheda verso sinistra per eliminarla.</p>
+          <div>
+            <button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="openRoutineEditor(true)">Nuova scheda</button>
+            <button type="button" class="link w-full" style="font-size:15px; padding:14px 0 6px" onclick="openImport()">Importa da CSV</button>
+          </div>
+          <details id="balance" class="hidden card">
+            <summary class="text-base font-bold text-fg" style="cursor:pointer; padding:4px 0">Equilibrio del programma</summary>
+            <div id="balance-table" class="space-y-2" style="margin-top:12px"></div>
+            <p id="balance-note" class="text-xs text-muted leading-relaxed" style="margin-top:12px"></p>
+          </details>
         </div>
-        <div class="flex gap-2">
-          <button class="btn-primary" style="flex: 1" onclick="openRoutineEditor(null)">+ Nuova scheda</button>
-          <button class="btn-secondary" onclick="openImport()">Importa CSV</button>
-        </div>
-        <p class="touch-only text-[11px] text-faint">Scorri una scheda verso sinistra per eliminarla.</p>
-        <p id="routines-order-note" class="hidden text-xs text-muted">L'ordine decide quale scheda ti viene proposta ogni giorno: cambialo con le frecce.</p>
-        <div id="routines-list" class="space-y-3"></div>
+        <div id="routine-page" class="hidden space-y-4"></div>
       </section>
 
 
@@ -637,24 +647,53 @@
     </nav>
   </div>
 
-  <!-- ==================== MODALE: EDITOR SCHEDA ==================== -->
+  <!-- ==================== MODALE: NOME E NOTE DELLA SCHEDA ==================== -->
   <div id="routine-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
     <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-4">
+      <form class="card space-y-4" onsubmit="event.preventDefault(); saveRoutineInfo();">
         <h3 id="ed-title" class="text-lg font-bold"></h3>
         <div><label class="label" for="ed-name">Nome della scheda</label>
-          <input id="ed-name" class="field" maxlength="50" placeholder="es. Push" /></div>
+          <input id="ed-name" class="field" maxlength="50" autocomplete="off" placeholder="es. Push" /></div>
         <div><label class="label" for="ed-notes">Note (facoltative)</label>
-          <textarea id="ed-notes" class="field" rows="2" maxlength="300"></textarea></div>
-        <div>
-          <span class="label">Esercizi</span>
-          <div id="ed-exercises" class="space-y-3"></div>
-          <button class="btn-secondary w-full mt-3" onclick="addEditorExercise()">+ Aggiungi esercizio</button>
-        </div>
+          <textarea id="ed-notes" class="field" rows="3" maxlength="300"></textarea></div>
         <div class="flex gap-2">
-          <button class="btn-secondary flex-1" onclick="closeModal('routine-modal')">Annulla</button>
-          <button class="btn-primary" style="flex: 1" onclick="saveRoutine()">Salva</button>
+          <button type="button" class="btn-secondary flex-1" onclick="closeModal('routine-modal')">Annulla</button>
+          <button type="submit" id="ed-save" class="btn-primary" style="flex: 1"></button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: ESERCIZIO DELLA SCHEDA ==================== -->
+  <div id="exercise-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
+    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
+      <form class="card space-y-4" onsubmit="event.preventDefault(); saveExercise();">
+        <h3 id="ex-title" class="text-lg font-bold"></h3>
+        <div><label class="label" for="ex-name">Nome</label>
+          <input id="ex-name" class="field" list="exercise-suggestions" maxlength="60" autocomplete="off" placeholder="es. Panca" /></div>
+        <div><label class="label" for="ex-note">Nota (facoltativa)</label>
+          <input id="ex-note" class="field" maxlength="120" autocomplete="off" placeholder="es. 3x8, oppure 6 rep + 2 back off" /></div>
+        <div><span class="label">Gruppo muscolare</span>
+          <div id="ex-groups" class="flex flex-wrap gap-2"></div></div>
+        <div class="flex gap-2">
+          <button type="button" class="btn-secondary flex-1" onclick="closeModal('exercise-modal')">Annulla</button>
+          <button type="submit" class="btn-primary" style="flex: 1">Salva</button>
+        </div>
+        <button type="button" id="ex-remove" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="removeExercise()">Togli dalla scheda</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: RINOMINA UN ESERCIZIO CON STORICO ==================== -->
+  <div id="rename-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
+    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
+      <div class="card space-y-3">
+        <h3 class="text-lg font-bold">Aggiornare anche lo storico?</h3>
+        <p id="rename-text" class="text-sm text-fg-2 leading-relaxed"></p>
+        <button class="btn-primary" onclick="finishRename(true)">Sì, aggiorna ovunque</button>
+        <button class="btn-secondary w-full" style="min-height:46px" onclick="finishRename(false)">No, solo in questa scheda</button>
+        <p class="text-xs text-muted leading-relaxed">Con «solo in questa scheda» il nuovo nome riparte da zero: grafici e pesi precedenti restano sotto il vecchio.</p>
+        <button class="link w-full" style="padding:8px 0" onclick="closeModal('rename-modal')">Annulla</button>
       </div>
     </div>
   </div>
@@ -795,8 +834,15 @@
     let routineScroll = 0;
     let exerciseData = null;
     let exerciseMetric = "value";   // value | volume | max_weight
-    let editingRoutineId = null;
-    let editorExercises = [];
+    let openedRoutine = null;     // copia della scheda aperta; id null = nuova, non ancora salvata
+    let creatingRoutine = false;
+    let routinesOrdering = false; // frecce visibili nell'elenco delle schede
+    let exercisesOrdering = false;
+    let routinesScroll = 0;
+    let routineQueue = Promise.resolve();   // salvataggi in fila
+    let routineVersion = 0;
+    let editingExercise = null;   // { index, group }; index null = nuovo
+    let pendingRename = null;
     let pendingVerifyToken = "";
     let pendingResetToken = "";
     let suggestionsLoaded = false;
@@ -905,6 +951,7 @@
       progressRows = [];
       exerciseData = null;
       draftsWorkoutId = null;
+      openedRoutine = null; routinesOrdering = false;
       homeData = null; homeChoice = null; homeMonth = null; homeDay = null;
       suggestionsLoaded = false;
       setIndex = {};
@@ -2428,117 +2475,83 @@
     }
 
     // ============================ Tab Schede ============================
+    // Due pagine: elenco (nell'ordine in cui le schede vengono proposte) → una scheda. Ogni modifica si salva subito.
     const loadRoutines = guard(async () => {
-      routines = await api("/api/routines");
+      [routines, homeData] = await Promise.all([api("/api/routines"), api("/api/home")]);
       renderRoutines();
     });
 
-    function renderRoutines() {
-      const container = $("routines-list");
-      $("routines-order-note").classList.toggle("hidden", routines.length < 2);
-      if (!routines.length) {
-        container.innerHTML = "<p class='text-faint text-xs'>Nessuna scheda: creane una o importa un file CSV.</p>";
-        return;
-      }
-      container.innerHTML = routines.map((r, i) => `
-        <div class="swipe"><div class="swipe-bg">Elimina</div>
-        <div class="swipe-fg card space-y-2" data-swipe="routine" data-arg="${Number(r.id)}">
-          <div class="flex justify-between items-start gap-3">
-            <div class="min-w-0">
-              <span class="font-bold text-fg text-base block">${esc(r.name)}</span>
-              <span class="text-[11px] text-muted">${r.exercises.length} esercizi</span>
-            </div>
-            <div class="flex gap-2 shrink-0">
-              <button onclick="openRoutineEditor(${Number(r.id)})" class="btn-secondary">Modifica</button>
-              <button onclick="deleteRoutine(${Number(r.id)})" class="text-xs text-danger-soft font-semibold px-3 py-2 bg-red-500/10 rounded-xl">Elimina</button>
-            </div>
-          </div>
-          <div class="flex justify-between items-center gap-3">
-            <div class="text-[11px] text-faint leading-relaxed min-w-0">${esc(r.exercises.map(e => e.name).join(" · "))}</div>
-            ${routines.length < 2 ? "" : `<div class="flex gap-2 shrink-0">
-              <button onclick="moveRoutine(${i}, -1)" ${i === 0 ? "disabled" : ""} aria-label="Sposta su ${esc(r.name)}" class="btn-secondary" style="width:44px; height:40px; padding:0; ${i === 0 ? "opacity:.35" : ""}">↑</button>
-              <button onclick="moveRoutine(${i}, 1)" ${i === routines.length - 1 ? "disabled" : ""} aria-label="Sposta giù ${esc(r.name)}" class="btn-secondary" style="width:44px; height:40px; padding:0; ${i === routines.length - 1 ? "opacity:.35" : ""}">↓</button>
-            </div>`}
-          </div>
-        </div></div>
-      `).join("");
-    }
-
     function closeModal(id) { $(id).classList.add("hidden"); }
 
-    function openRoutineEditor(id) {
-      editingRoutineId = id;
-      const routine = id === null ? null : routines.find(r => r.id === id);
-      $("ed-title").textContent = routine ? "Modifica scheda" : "Nuova scheda";
-      $("ed-name").value = routine ? routine.name : "";
-      $("ed-notes").value = routine ? routine.notes : "";
-      editorExercises = routine
-        ? routine.exercises.map(e => ({ name: e.name, muscle_group: e.muscle_group, note: e.note }))
-        : [{ name: "", muscle_group: "", note: "" }];
-      renderEditorExercises();
-      $("routine-modal").classList.remove("hidden");
+    function showRoutinePage(open) {
+      $("routines-main").classList.toggle("hidden", open);
+      $("routine-page").classList.toggle("hidden", !open);
+    }
+    const homeRoutine = (id) => homeData && homeData.routines.find(r => r.id === id);
+    const upDownHtml = (handler, i, count, name) => [[-1, "↑", "Sposta su", i === 0], [1, "↓", "Sposta giù", i === count - 1]].map(([delta, symbol, label, off]) =>
+      `<button type="button" onclick="${handler}(${i}, ${delta})" ${off ? "disabled" : ""} aria-label="${label}: ${esc(name)}" class="btn-secondary shrink-0" style="width:44px; height:44px; padding:0; font-size:17px; ${off ? "opacity:.3" : ""}">${symbol}</button>`).join("");
+
+    function routineMeta(id, count) {
+      const home = homeRoutine(id);
+      return [plural(count, "esercizio", "esercizi"), home && home.minutes ? fmtDuration(home.minutes * 60) : "",
+        home && home.last_start ? daysAgoText(home.last_start) : "mai fatta"].filter(Boolean).join(", ");
     }
 
-    function renderEditorExercises() {
-      const groupOptions = (selected) =>
-        `<option value=""${selected === "" ? " selected" : ""}>Gruppo: auto</option>` +
-        appConfig.muscle_groups.map(g => `<option value="${esc(g)}"${g === selected ? " selected" : ""}>${esc(g)}</option>`).join("");
+    function renderRoutines() {
+      const many = routines.length > 1;
+      if (!many) routinesOrdering = false;
+      $("routines-order").classList.toggle("hidden", !many);
+      $("routines-order").textContent = routinesOrdering ? "Fine" : "Riordina";
+      $("routines-hint").textContent = !routines.length ? "Crea la tua prima scheda, oppure importala da un file CSV."
+        : !many ? "" : routinesOrdering ? "Sposta le schede con le frecce." : "Le fai in quest'ordine, poi si ricomincia.";
+      $("routines-hint").classList.toggle("hidden", !$("routines-hint").textContent);
 
-      $("ed-exercises").innerHTML = editorExercises.map((ex, i) => `
-        <div class="bg-surface-2-60 border border-soft rounded-2xl p-3 space-y-2">
-          <input class="field" style="padding:10px 12px; font-size:15px" placeholder="Nome esercizio" maxlength="60"
-                 value="${esc(ex.name)}" oninput="editorExercises[${i}].name = this.value" />
-          <div class="flex gap-2">
-            <select class="field" style="padding:10px 12px; font-size:14px" onchange="editorExercises[${i}].muscle_group = this.value">${groupOptions(ex.muscle_group || "")}</select>
-            <input class="field" style="padding:10px 12px; font-size:14px" placeholder="Nota (es. 3x8)" maxlength="120"
-                   value="${esc(ex.note)}" oninput="editorExercises[${i}].note = this.value" />
-          </div>
-          <div class="flex gap-2 justify-end">
-            <button class="btn-secondary" onclick="moveEditorExercise(${i}, -1)">↑</button>
-            <button class="btn-secondary" onclick="moveEditorExercise(${i}, 1)">↓</button>
-            <button class="btn-secondary" style="color:var(--danger)" onclick="removeEditorExercise(${i})">Rimuovi</button>
-          </div>
-        </div>
-      `).join("");
+      const next = homeData.next && homeData.next.id;
+      const trainedToday = !!workoutsByDay()[isoDay(new Date())];
+      $("routines-list").innerHTML = routines.map((r, i) => {
+        const isNext = many && r.id === next && !routinesOrdering;
+        return `<div class="swipe" style="border-radius:20px"><div class="swipe-bg">Elimina</div>
+          <div class="swipe-fg flex items-center gap-2" data-swipe="routine" data-arg="${Number(r.id)}" style="background:var(--surface); border:1px solid ${isNext ? "var(--brand)" : "var(--line)"}; border-radius:20px; padding:11px 12px 11px 11px">
+            <button type="button" onclick="openRoutine(${Number(r.id)})" class="flex-1 min-w-0 flex items-center gap-3 text-left">
+              <span class="shrink-0 flex items-center justify-center text-xl font-bold" style="width:48px; height:54px; border-radius:14px; background:${routineColor(r.id, routines)}; color:#000">${i + 1}</span>
+              <span class="flex-1 min-w-0">
+                <span class="flex justify-between items-center gap-2"><span class="text-base font-bold text-fg truncate">${esc(r.name)}</span>${
+                  isNext ? `<span class="text-xs font-semibold text-accent shrink-0">${trainedToday ? "prossima" : "oggi"}</span>` : ""}</span>
+                <span class="block text-xs text-fg-3 truncate" style="margin-top:2px">${esc(r.exercises.map(e => e.name).join(", "))}</span>
+                <span class="block text-xs text-muted" style="margin-top:2px">${esc(routinesOrdering ? plural(r.exercises.length, "esercizio", "esercizi") : routineMeta(r.id, r.exercises.length))}</span>
+              </span>
+            </button>${routinesOrdering ? upDownHtml("moveRoutine", i, routines.length, r.name) : ""}
+          </div></div>`;
+      }).join("");
+      $("routines-swipe-hint").style.display = routines.length ? "" : "none";
+      renderBalance();
     }
+    function toggleRoutinesOrder() { routinesOrdering = !routinesOrdering; renderRoutines(); }
 
-    function addEditorExercise() {
-      editorExercises.push({ name: "", muscle_group: "", note: "" });
-      renderEditorExercises();
+    // Quanti esercizi per gruppo muscolare prevede ogni scheda (Build mostra invece le serie davvero fatte)
+    function renderBalance() {
+      $("balance").classList.toggle("hidden", !routines.length);
+      const counts = routines.map(r => BUILD_AXES.map(group => r.exercises.filter(e => e.muscle_group === group).length));
+      const totals = BUILD_AXES.map((_, i) => counts.reduce((sum, c) => sum + c[i], 0));
+      const low = Math.min(...totals), lowGroups = BUILD_AXES.filter((_, i) => totals[i] === low);
+      const other = routines.reduce((sum, r) => sum + r.exercises.filter(e => !BUILD_AXES.includes(e.muscle_group)).length, 0);
+      const grid = "display:grid; grid-template-columns:minmax(0,62px) repeat(6,minmax(0,1fr)); gap:4px; align-items:center";
+      $("balance-table").innerHTML = `
+        <div style="${grid}" class="text-center text-muted">${["", "Petto", "Spalle", "Bracc.", "Add.", "Gambe", "Dorso"].map(t => `<span style="font-size:clamp(9px,2.8vw,11px)">${t}</span>`).join("")}</div>
+        ${routines.map((r, i) => `<button type="button" onclick="openRoutine(${Number(r.id)})" class="w-full" style="${grid}" aria-label="${esc(r.name)}: ${BUILD_AXES.map((g, k) => `${g} ${counts[i][k]}`).join(", ")}">
+          <span class="text-sm font-semibold text-fg text-left truncate">${esc(r.name)}</span>${counts[i].map(n =>
+            `<span class="flex items-center justify-center text-sm font-bold" style="height:36px; border-radius:10px; ${n ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2)"}">${n || ""}</span>`).join("")}</button>`).join("")}
+        <div style="${grid}; padding-top:8px" class="border-t border-line"><span class="text-xs text-muted">Totale</span>${totals.map(n =>
+          `<span class="text-center text-base font-bold ${n === low && lowGroups.length < 3 ? "text-warn" : "text-fg"}">${n}</span>`).join("")}</div>`;
+      const lowText = lowGroups.length > 2 ? "" : low === 0 ? `Nessun esercizio per ${lowGroups.join(" e ")}. ` : `Meno present${lowGroups.length > 1 ? "i" : "e"}: ${lowGroups.join(" e ")}. `;
+      $("balance-note").textContent = `${lowText}È il numero di esercizi previsti in un giro completo${other ? `; altri ${other} non hanno un gruppo` : ""}.`;
     }
-
-    function moveEditorExercise(i, delta) {
-      const j = i + delta;
-      if (j < 0 || j >= editorExercises.length) return;
-      [editorExercises[i], editorExercises[j]] = [editorExercises[j], editorExercises[i]];
-      renderEditorExercises();
-    }
-
-    function removeEditorExercise(i) {
-      editorExercises.splice(i, 1);
-      renderEditorExercises();
-    }
-
-    const saveRoutine = guard(async () => {
-      const exercises = editorExercises
-        .map(e => ({ name: e.name.trim(), muscle_group: e.muscle_group || null, note: (e.note || "").trim() }))
-        .filter(e => e.name);
-      const payload = { name: $("ed-name").value.trim(), notes: $("ed-notes").value.trim(), exercises };
-      if (!payload.name) return toast("Dai un nome alla scheda.");
-      if (!exercises.length) return toast("Aggiungi almeno un esercizio.");
-
-      if (editingRoutineId === null) await post("/api/routines", payload);
-      else await api(`/api/routines/${editingRoutineId}`, { method: "PUT", body: JSON.stringify(payload) });
-
-      closeModal("routine-modal");
-      await loadRoutines();
-      toast("Scheda salvata.", "ok");
-    });
 
     const moveRoutine = guard(async (index, delta) => {
       const ids = routines.map(r => r.id);
       [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
       routines = await api("/api/routines/order", { method: "PUT", body: JSON.stringify({ ids }) });
+      homeData = await api("/api/home");      // cambia anche la scheda in programma
       renderRoutines();
     });
 
@@ -2546,7 +2559,220 @@
       const routine = routines.find(r => r.id === id);
       if (!confirm(`Eliminare la scheda «${routine ? routine.name : ""}»? Gli allenamenti già registrati restano nello storico.`)) return;
       await api(`/api/routines/${id}`, { method: "DELETE" });
+      showRoutinePage(false);
       await loadRoutines();
+      toast("Scheda eliminata.", "ok");
+    });
+
+    // ---- Una scheda ----
+    // openedRoutine è la copia che si sta modificando. Una scheda nuova ha id null finché non c'è il primo esercizio:
+    // il server non accetta schede vuote.
+    function openRoutine(id) {
+      openedRoutine = JSON.parse(JSON.stringify(routines.find(r => r.id === id)));
+      exercisesOrdering = false;
+      routinesScroll = window.scrollY;
+      renderRoutinePage();
+      showRoutinePage(true);
+      window.scrollTo(0, 0);
+    }
+    const backToRoutines = guard(async () => {
+      showRoutinePage(false);
+      openedRoutine = null;
+      await routineQueue;                    // un salvataggio ancora in corso deve comparire nell'elenco
+      await loadRoutines();
+      window.scrollTo(0, routinesScroll);
+    });
+
+    function renderRoutinePage() {
+      const r = openedRoutine, list = r.exercises, home = homeRoutine(r.id);
+      const last = new Map((home ? home.exercises : []).map(e => [exKey(e.name), e.last]));
+      if (list.length < 2) exercisesOrdering = false;
+      $("routine-page").innerHTML = `
+        <div class="flex justify-between items-center">
+          <button type="button" onclick="backToRoutines()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Schede</button>
+          ${list.length > 1 ? `<button type="button" onclick="toggleExercisesOrder()" class="link" style="font-size:15px; padding:10px 0 10px 12px">${exercisesOrdering ? "Fine" : "Riordina"}</button>` : ""}
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${r.id === null ? "var(--brand)" : routineColor(r.id, routines)}"></span>
+          <div class="min-w-0">
+            <h2 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${esc(r.name)}</h2>
+            <p class="text-sm text-muted">${r.id === null ? "Aggiungi il primo esercizio per salvarla" : esc(capital(routineMeta(r.id, list.length)))}</p>
+          </div>
+        </div>
+        ${r.notes ? `<p class="text-sm text-fg-3 whitespace-pre-wrap leading-relaxed">${esc(r.notes)}</p>` : ""}
+        <div>
+          ${list.map((e, i) => {
+            const set = last.get(exKey(e.name));
+            return `<div class="flex items-center gap-2 border-b border-soft" style="min-height:64px">
+              <button type="button" onclick="openExerciseEditor(${i})" class="flex-1 min-w-0 flex justify-between items-center gap-3 text-left" style="padding:10px 0; min-height:62px">
+                <span class="min-w-0"><span class="block text-base font-semibold text-fg" style="overflow-wrap:anywhere">${esc(e.name)}</span>
+                  <span class="block text-xs text-muted" style="margin-top:2px">${esc([e.note, e.muscle_group].filter(Boolean).join(", "))}</span></span>
+                ${exercisesOrdering ? "" : `<span class="text-sm text-fg-3 tabular-nums shrink-0">${set ? esc(formatSet(set)) : "–"}</span>`}
+              </button>${exercisesOrdering ? upDownHtml("moveExercise", i, list.length, e.name) : ""}
+            </div>`;
+          }).join("")}
+          <button type="button" class="link" style="font-size:15px; padding:16px 0" onclick="openExerciseEditor(null)">+ Aggiungi un esercizio</button>
+        </div>
+        ${r.id === null ? "" : `<button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="startFromRoutine()">${activeData.active ? "Torna all'allenamento in corso" : `Inizia ${esc(r.name)}`}</button>`}
+        <div class="flex justify-between items-center">
+          <button type="button" class="link" style="font-size:14px; padding:12px 12px 12px 0" onclick="openRoutineEditor(false)">Nome e note</button>
+          ${r.id === null ? "" : `<button type="button" class="text-sm font-semibold text-danger" style="padding:12px 0 12px 12px" onclick="deleteRoutine(${Number(r.id)})">Elimina scheda</button>`}
+        </div>`;
+    }
+    function toggleExercisesOrder() { exercisesOrdering = !exercisesOrdering; renderRoutinePage(); }
+
+    // Salva subito la scheda aperta. I salvataggi vanno in fila: toccando più volte una freccia vince l'ultimo stato.
+    // Restituisce true se è andato a buon fine; altrimenti ricarica la scheda com'è davvero sul server.
+    function saveOpenedRoutine() {
+      const version = ++routineVersion, target = openedRoutine;
+      const payload = JSON.stringify({ name: target.name, notes: target.notes || "", exercises: target.exercises });
+      const run = async () => {
+        try {
+          const saved = target.id === null ? await api("/api/routines", { method: "POST", body: payload })
+            : await api(`/api/routines/${target.id}`, { method: "PUT", body: payload });
+          target.id = saved.id;
+          const index = routines.findIndex(r => r.id === saved.id);
+          if (index < 0) routines.push(saved); else routines[index] = saved;
+          if (version === routineVersion && openedRoutine === target) {
+            openedRoutine = JSON.parse(JSON.stringify(saved));
+            renderRoutinePage();
+          }
+          return true;
+        } catch (e) {
+          if (!e.silent) toast(e.message || "Errore");
+          const real = routines.find(r => r.id === target.id);
+          if (openedRoutine === target) {
+            if (real) openedRoutine = JSON.parse(JSON.stringify(real)); else target.exercises = [];
+            renderRoutinePage();
+          }
+          return false;
+        }
+      };
+      routineQueue = routineQueue.then(run);
+      return routineQueue;
+    }
+
+    function moveExercise(index, delta) {
+      const list = openedRoutine.exercises;
+      [list[index], list[index + delta]] = [list[index + delta], list[index]];
+      renderRoutinePage();
+      saveOpenedRoutine();
+    }
+
+    const startFromRoutine = guard(async () => {
+      await routineQueue;
+      if (!activeData.active) await startWorkout(openedRoutine.id);
+      showRoutinePage(false);
+      await switchTab("workout");
+    });
+
+    // ---- Nome e note ----
+    function openRoutineEditor(isNew) {
+      creatingRoutine = isNew;
+      $("ed-title").textContent = isNew ? "Nuova scheda" : "Nome e note";
+      $("ed-name").value = isNew ? "" : openedRoutine.name;
+      $("ed-notes").value = isNew ? "" : openedRoutine.notes || "";
+      $("ed-save").textContent = isNew ? "Continua" : "Salva";
+      $("routine-modal").classList.remove("hidden");
+      if (isNew) $("ed-name").focus();
+    }
+    const saveRoutineInfo = guard(async () => {
+      const name = $("ed-name").value.trim().replace(/\s+/g, " "), notes = $("ed-notes").value.trim();
+      if (!name) return toast("Dai un nome alla scheda.");
+      if (routines.some(r => exKey(r.name) === exKey(name) && (creatingRoutine || r.id !== openedRoutine.id))) return toast(`Esiste già una scheda chiamata «${name}».`);
+      closeModal("routine-modal");
+      if (creatingRoutine) {
+        openedRoutine = { id: null, name, notes, exercises: [] };
+        exercisesOrdering = false;
+        routinesScroll = 0;
+        renderRoutinePage();
+        showRoutinePage(true);
+        window.scrollTo(0, 0);
+        openExerciseEditor(null);
+        return;
+      }
+      Object.assign(openedRoutine, { name, notes });
+      renderRoutinePage();
+      if (openedRoutine.id !== null) await saveOpenedRoutine();
+    });
+
+    // ---- Un esercizio della scheda ----
+    function openExerciseEditor(index) {
+      const e = index === null ? { name: "", note: "", muscle_group: "" } : openedRoutine.exercises[index];
+      editingExercise = { index, group: e.muscle_group || "" };
+      $("ex-title").textContent = index === null ? "Nuovo esercizio" : "Modifica esercizio";
+      $("ex-name").value = e.name;
+      $("ex-note").value = e.note || "";
+      $("ex-remove").classList.toggle("hidden", index === null);
+      renderExerciseGroups();
+      loadExerciseSuggestions();
+      $("exercise-modal").classList.remove("hidden");
+      if (index === null) $("ex-name").focus();
+    }
+    function renderExerciseGroups() {
+      const groups = [...(editingExercise.index === null ? [["", "Automatico"]] : []), ...appConfig.muscle_groups.map(g => [g, g])];
+      $("ex-groups").innerHTML = groups.map(([value, label], i) => {
+        const on = value === editingExercise.group;
+        return `<button type="button" onclick="pickExerciseGroup(${i})" aria-pressed="${on}" class="text-sm font-semibold" style="min-height:42px; padding:0 14px; border-radius:14px; ${on ? "background:var(--fg); color:var(--bg)" : "background:var(--surface-2); color:var(--fg)"}">${esc(label)}</button>`;
+      }).join("");
+      editingExercise.groups = groups.map(g => g[0]);
+    }
+    function pickExerciseGroup(i) { editingExercise.group = editingExercise.groups[i]; renderExerciseGroups(); }
+
+    const saveExercise = guard(async () => {
+      const { index, group } = editingExercise, list = openedRoutine.exercises;
+      const name = $("ex-name").value.trim().replace(/\s+/g, " "), note = $("ex-note").value.trim();
+      if (!name) return toast("Scrivi il nome dell'esercizio.");
+      if (list.some((e, i) => i !== index && exKey(e.name) === exKey(name))) return toast(`«${name}» è già in questa scheda.`);
+      const exercise = { name, note, muscle_group: group || null };
+
+      if (index !== null && exKey(list[index].name) !== exKey(name)) {
+        // Il nome è ciò che lega l'esercizio al suo storico: se ce n'è uno, decide l'utente
+        const old = list[index].name;
+        const preview = await api(`/api/exercises/rename-preview?name=${encodeURIComponent(old)}&new_name=${encodeURIComponent(name)}`);
+        if (preview.sets) {
+          pendingRename = { index, old, exercise };
+          const others = preview.routines.filter(r => exKey(r) !== exKey(openedRoutine.name));
+          $("rename-text").innerHTML = `<b>${esc(old)}</b> ha già ${plural(preview.sets, "serie", "serie")} in ${plural(preview.workouts, "allenamento", "allenamenti")}. Vuoi che diventino <b>${esc(name)}</b>?`
+            + (others.length ? `<br><br>Il nome cambia anche in: ${esc(others.join(", "))}.` : "")
+            + (preview.merges ? `<br><br><span class="text-warn font-semibold">«${esc(name)}» ha già un suo storico: i due verranno uniti e non potrai più separarli.</span>` : "");
+          $("rename-modal").classList.remove("hidden");
+          return;
+        }
+      }
+      await applyExercise(index, exercise);
+    });
+
+    async function applyExercise(index, exercise) {
+      if (index === null) openedRoutine.exercises.push(exercise);
+      else openedRoutine.exercises[index] = exercise;
+      closeModal("exercise-modal");
+      renderRoutinePage();
+      if (!await saveOpenedRoutine()) return false;
+      homeData = await api("/api/home");        // i pesi dell'ultima volta dipendono dal nome
+      if (openedRoutine) renderRoutinePage();
+      return true;
+    }
+    const finishRename = guard(async (everywhere) => {
+      const { index, old, exercise } = pendingRename;
+      closeModal("rename-modal");
+      if (everywhere) {
+        await routineQueue;
+        await post("/api/exercises/rename", { name: old, new_name: exercise.name });
+        suggestionsLoaded = false;
+        routines = await api("/api/routines");  // il nome è già cambiato in tutte le schede
+      }
+      if (await applyExercise(index, exercise)) toast(everywhere ? "Nome aggiornato ovunque." : "Nome aggiornato solo in questa scheda.", "ok");
+    });
+
+    const removeExercise = guard(async () => {
+      const list = openedRoutine.exercises, { index } = editingExercise;
+      if (list.length === 1) return toast("Una scheda deve avere almeno un esercizio. Se non ti serve più, eliminala.");
+      if (!confirm(`Togliere «${list[index].name}» dalla scheda? Le serie già registrate restano nello storico.`)) return;
+      list.splice(index, 1);
+      closeModal("exercise-modal");
+      renderRoutinePage();
+      await saveOpenedRoutine();
     });
 
     // Importazione CSV
@@ -2793,7 +3019,7 @@
       if (tab === "workout") await guard(refreshActiveWorkout)();
       if (tab === "history") await loadHistory();
       if (tab === "stats") { showProgressPage("main"); await switchStatsView(statsView); }
-      if (tab === "routines") await loadRoutines();
+      if (tab === "routines") { showRoutinePage(false); openedRoutine = null; await routineQueue; await loadRoutines(); }
       if (tab === "account") {
         // Aggiorna il profilo: l'email potrebbe essere stata verificata da un altro dispositivo
         try { me = await api("/api/auth/me"); } catch (e) { if (e.silent) return; }
