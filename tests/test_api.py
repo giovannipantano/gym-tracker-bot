@@ -527,3 +527,18 @@ def test_home_order_and_display_name(client, logged):
     assert client.get("/api/auth/export", headers=logged).json()["account"]["display_name"] == "Mario R."
     assert client.patch("/api/auth/me", headers=logged, json={"display_name": ""}).json()["display_name"] is None
     assert client.patch("/api/auth/me", headers=logged, json={"display_name": "x" * 41}).status_code == 422
+
+
+def test_history_endpoints(client, logged):
+    _done_workout(client, logged)
+    wid = client.get("/api/history", headers=logged).json()["workouts"][0]["id"]
+    detail = client.get(f"/api/history/{wid}", headers=logged).json()
+    assert detail["exercises"][0]["name"] == "Panca" and len(detail["exercises"][0]["sets"]) == 3
+    period = {"start": "2020-01-01T00:00:00+01:00", "end": "2100-01-01T00:00:00Z", "previous_start": "2019-01-01T00:00:00Z", "previous_end": "2020-01-01T00:00:00Z"}
+    assert client.get("/api/history/recap", params=period, headers=logged).json()["current"]["workouts"] == 1
+    assert client.get("/api/history/recap", params={**period, "end": "boh"}, headers=logged).status_code == 422
+    assert client.get("/api/history/recap", headers=logged).status_code == 422
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.get(f"/api/history/{wid}", headers=other).status_code == 404
+    assert client.get("/api/history", headers=other).json()["workouts"] == []
+    assert client.get("/api/history").status_code == 401 and client.get("/api/history/recap", params=period).status_code == 401
