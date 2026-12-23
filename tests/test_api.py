@@ -542,3 +542,14 @@ def test_history_endpoints(client, logged):
     assert client.get(f"/api/history/{wid}", headers=other).status_code == 404
     assert client.get("/api/history", headers=other).json()["workouts"] == []
     assert client.get("/api/history").status_code == 401 and client.get("/api/history/recap", params=period).status_code == 401
+
+
+def test_rename_endpoints(client, logged):
+    _done_workout(client, logged)
+    params = {"name": "Panca", "new_name": "Panca piana"}
+    assert client.get("/api/exercises/rename-preview", params=params, headers=logged).json()["sets"] == 3
+    assert client.post("/api/exercises/rename", json=params, headers=logged).json() == {"name": "Panca piana", "sets": 3}
+    assert client.get("/api/analytics/exercises", headers=logged).json() == ["Panca piana"]
+    assert client.post("/api/exercises/rename", json={**params, "new_name": "   "}, headers=logged).status_code == 422
+    assert client.get("/api/exercises/rename-preview", params=params).status_code == 401
+    assert client.post("/api/exercises/rename", json=params).status_code == 401
