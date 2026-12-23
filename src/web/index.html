@@ -112,6 +112,7 @@
     .home-day { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 5px auto; border-radius: 19px;
                 box-sizing: border-box; font-size: 15px; font-weight: 600; color: var(--fg); touch-action: manipulation; }
     button.home-day { margin: 0; width: 40px; height: 40px; border-radius: 20px; }
+    @media (max-width: 360px) { button.home-day { width: 36px; height: 36px; } }
     .home-today { box-shadow: inset 0 0 0 2px var(--brand); }
     .home-picked { box-shadow: 0 0 0 3px var(--fg); }
 
@@ -140,7 +141,7 @@
     /* Scorri per eliminare: lo strato rosso sta sotto il contenuto, che scorre a sinistra */
     .swipe { position: relative; overflow: hidden; border-radius: 24px; }
     .swipe-row { border-radius: 0; }
-    .swipe-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end;
+    .swipe-bg { position: absolute; inset: 1px; border-radius: inherit; display: flex; align-items: center; justify-content: flex-end;
                 padding-right: 22px; background: #d70015; color: #fff; font-weight: 700; font-size: 14px; }
     .swipe-fg { position: relative; touch-action: pan-y; will-change: transform; -webkit-user-select: none; user-select: none; }
     .swipe-fg.snap { transition: transform .2s ease; }
@@ -383,14 +384,21 @@
 
 
       <!-- ==================== TAB 2: STORICO ==================== -->
-      <section id="tab-history" class="hidden space-y-4">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-fg">Cronologia</h2>
-          <p class="text-xs text-muted mt-1">Archivio sessioni completate e volumi</p>
+      <section id="tab-history" class="hidden">
+        <!-- Diario: una riga per allenamento -->
+        <div id="history-main" class="space-y-4">
+          <h2 class="text-2xl font-bold tracking-tight text-fg">Storico</h2>
+          <div id="history-filters" class="flex gap-2 no-scrollbar" style="overflow-x:auto; margin:0 -16px; padding:12px 16px 0"></div>
+          <div id="history-list" class="space-y-5"></div>
+          <button id="history-more" class="hidden btn-secondary w-full" style="min-height:46px" onclick="showMoreHistory()">Carica altri allenamenti</button>
+          <p id="history-hint" class="touch-only text-xs text-faint">Scorri un allenamento verso sinistra per eliminarlo.</p>
         </div>
-        <p class="touch-only text-[11px] text-faint">Scorri un allenamento verso sinistra per eliminarlo.</p>
-        <div id="history-list" class="space-y-3"></div>
-        <button id="history-more" class="hidden btn-secondary w-full" onclick="loadMoreHistory()">Carica altri allenamenti</button>
+
+        <!-- Un allenamento -->
+        <div id="history-workout" class="hidden space-y-4"></div>
+
+        <!-- Riepilogo del mese -->
+        <div id="history-month" class="hidden space-y-4"></div>
       </section>
 
 
@@ -507,6 +515,7 @@
           <div>
             <h3 class="text-base font-bold text-fg">Ultime volte</h3>
             <div id="pe-recent"></div>
+            <button type="button" id="pe-all" class="hidden link" style="padding:12px 0" onclick="showAllSessions()"></button>
           </div>
         </div>
       </section>
@@ -792,7 +801,12 @@
     let pendingResetToken = "";
     let suggestionsLoaded = false;
     let setIndex = {};          // id serie -> dati, per aprire l'editor
-    let historyItems = [];      // allenamenti della cronologia caricati finora
+    let historyData = null;     // { routines, workouts } per lo storico
+    let historyFilter = null;   // id della scheda mostrata; null = tutte, 0 = senza scheda
+    let historyShown = 20;      // righe disegnate finora
+    let historyScroll = 0;      // posizione a cui tornare con «indietro»
+    let historyWorkout = null;  // allenamento aperto
+    let recapMonth = null;      // mese del riepilogo ("AAAA-MM")
     let editingSetId = null;
     let editingNotesWorkoutId = null;
     let timerStartMs = null;    // istante (ms) di inizio dell'allenamento in corso
@@ -894,8 +908,7 @@
       homeData = null; homeChoice = null; homeMonth = null; homeDay = null;
       suggestionsLoaded = false;
       setIndex = {};
-      historyItems = [];
-      historyCount = 0;
+      historyData = null; historyWorkout = null; historyFilter = null;
       stopTimer();
       bodyWeights = [];
       personalData = null;
@@ -1044,12 +1057,6 @@
       timerStartMs = null;
     }
 
-    // Una serie come pulsante: toccandola si apre l'editor
-    function setPillHtml(s) {
-      setIndex[s.id] = s;
-      return `<button type="button" onclick="openSetEditor(${Number(s.id)})" class="inline-block bg-surface-2 border border-mid rounded-xl px-2.5 py-1 text-[11px] font-semibold text-fg-2 active:scale-95 transition">${esc(formatSet(s))}</button>`;
-    }
-
     // ============================ Tab Workout ============================
     async function refreshActiveWorkout() {
       const [routineList, active] = await Promise.all([api("/api/routines"), api("/api/workout/active")]);
@@ -1074,8 +1081,8 @@
     const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
     // Il colore dipende da quando la scheda è stata creata, non dalla posizione: riordinandole non cambia
-    function routineColor(id) {
-      const index = homeData.routines.map(r => r.id).sort((a, b) => a - b).indexOf(id);
+    function routineColor(id, list = homeData.routines) {
+      const index = list.map(r => r.id).sort((a, b) => a - b).indexOf(id);
       return index < 0 ? FREE_COLOR : ROUTINE_COLORS[index % ROUTINE_COLORS.length];
     }
     function daysAgoText(utc) {
@@ -1499,86 +1506,250 @@
     });
 
     // ============================ Tab Storico ============================
-    const HISTORY_PAGE = 10;
-    let historyCount = 0;   // quanti allenamenti sono già in lista
+    // Tre pagine: diario (elenco) → allenamento, oppure diario → riepilogo del mese. Tornando indietro si ritrova
+    // l'elenco dov'era. L'elenco arriva intero ma senza le serie: qui se ne disegna un po' alla volta.
+    const HISTORY_STEP = 20;
 
-    function historyCardHtml(w) {
-      const grouped = {};
-      w.sets.forEach(s => { (grouped[s.exercise] = grouped[s.exercise] || []).push(s); });
-      const details = Object.entries(grouped).map(([ex, sets]) => `
-        <div class="text-[11px] text-muted">
-          <span class="text-fg-3 font-semibold block mb-1">• ${esc(ex)}</span>
-          <div class="flex flex-wrap gap-1.5">${sets.map(setPillHtml).join("")}</div>
-        </div>
-      `).join("");
-      const duration = w.duration_seconds ? ` · ⏱ ${fmtDuration(w.duration_seconds)}` : "";
-      const notes = w.notes
-        ? `<div class="text-[11px] text-fg-3 bg-surface-2-60 rounded-xl p-2.5 whitespace-pre-wrap">${esc(w.notes)}</div>`
-        : "";
-
-      return `
-        <div class="swipe"><div class="swipe-bg">Elimina</div>
-        <div class="swipe-fg card space-y-3" data-swipe="workout" data-arg="${Number(w.id)}">
-          <div class="flex justify-between items-center">
-            <div>
-              <span class="font-bold text-fg text-base block">${esc(w.split)}</span>
-              <span class="text-[11px] text-muted">${esc(w.date)}${duration}</span>
-            </div>
-            <button onclick="deleteWorkout(${Number(w.id)})" class="text-xs text-danger-soft hover:text-red-400 font-semibold px-2 py-1 bg-red-500/10 rounded-lg">Elimina</button>
-          </div>
-          <div class="text-xs font-semibold text-accent">Volume: ${Math.round(w.volume)} kg (${w.sets_count} serie)</div>
-          ${notes}
-          <div class="space-y-2 pt-2 border-t border-soft">${details}</div>
-          <button onclick="openNotesEditor(${Number(w.id)})" class="link">${w.notes ? "✎ Modifica nota" : "+ Aggiungi nota"}</button>
-        </div></div>
-      `;
+    function showHistoryPage(page) {   // main | workout | month
+      ["main", "workout", "month"].forEach(p => $(`history-${p}`).classList.toggle("hidden", p !== page));
     }
+    function backToHistory() {
+      showHistoryPage("main");
+      window.scrollTo(0, historyScroll);
+    }
+    const historyColor = (id) => routineColor(id, historyData.routines);
+    const localTime = (utc) => new Date(utc.replace(" ", "T") + "Z").toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    const monthName = (month, withYear) => {
+      const [y, m] = month.split("-").map(Number);
+      const name = new Date(y, m - 1, 1).toLocaleDateString("it-IT", { month: "long" });
+      return withYear || y !== new Date().getFullYear() ? `${name} ${y}` : name;
+    };
+    const shortDuration = (seconds) => fmtDuration(seconds).replace(/( h \d+) min/, "$1");   // «10 h 05»
+    function percentHtml(change, suffix = "") {
+      if (change === null) return "";
+      if (change === 0) return `<span class="text-muted">${suffix ? "volume uguale" : "uguale"}</span>`;
+      return `<span class="${change > 0 ? "text-good" : "text-warn"} font-semibold">${change > 0 ? "+" : "−"}${fmtNum(Math.abs(change))}%${suffix}</span>`;
+    }
+
+    async function fetchHistory() {
+      historyData = await api("/api/history");
+      renderHistory();
+    }
+    const loadHistory = guard(async () => {
+      showHistoryPage("main");
+      if (historyData) renderHistory();
+      historyShown = HISTORY_STEP;
+      await fetchHistory();
+    });
 
     function renderHistory() {
-      $("history-list").innerHTML = historyItems.length
-        ? historyItems.map(historyCardHtml).join("")
-        : "<p class='text-faint text-xs'>Nessun workout registrato.</p>";
+      const { workouts, routines: list } = historyData;
+      const used = new Set(workouts.map(w => w.routine_id));
+      const filters = [{ id: null, name: "Tutte" }, ...list.filter(r => used.has(r.id))];
+      if (used.has(0)) filters.push({ id: 0, name: "Senza scheda" });
+      if (!filters.some(f => f.id === historyFilter)) historyFilter = null;
+      $("history-filters").classList.toggle("hidden", filters.length < 3);   // con una sola scheda non serve
+      $("history-filters").innerHTML = filters.map(f => {
+        const on = f.id === historyFilter;
+        return `<button type="button" onclick="setHistoryFilter(${f.id})" aria-pressed="${on}" class="shrink-0 text-sm font-semibold rounded-2xl"
+          style="min-height:42px; padding:0 15px; ${on ? `background:${f.id === null ? "var(--fg)" : historyColor(f.id)}; color:${f.id === null ? "var(--bg)" : "#000"}` : "background:var(--surface); color:var(--fg)"}">${esc(f.name)}</button>`;
+      }).join("");
+
+      const filtered = historyFilter === null ? workouts : workouts.filter(w => w.routine_id === historyFilter);
+      const months = new Map();
+      filtered.forEach(w => { const m = localDay(w.start).slice(0, 7); if (!months.has(m)) months.set(m, []); months.get(m).push(w); });
+      let left = historyShown;
+      const html = [];
+      for (const [month, items] of months) {
+        if (left <= 0) break;
+        const seconds = items.reduce((sum, w) => sum + (w.seconds || 0), 0);
+        html.push(`<div class="space-y-2">
+          <button type="button" onclick="openMonthRecap('${month}')" class="w-full flex justify-between items-center gap-3 text-left" style="min-height:44px" aria-label="Riepilogo di ${esc(monthName(month))}">
+            <span class="text-lg font-bold text-fg">${esc(capital(monthName(month)))} <span class="text-brand" aria-hidden="true">›</span></span>
+            <span class="text-xs text-muted">${plural(items.length, "allenamento", "allenamenti")}${seconds ? `, ${esc(shortDuration(seconds))}` : ""}</span>
+          </button>
+          ${items.slice(0, left).map(historyRowHtml).join("")}</div>`);
+        left -= items.length;
+      }
+      $("history-list").innerHTML = html.join("") || "<p class='text-muted text-sm'>Qui troverai i tuoi allenamenti conclusi.</p>";
+      $("history-more").classList.toggle("hidden", filtered.length <= historyShown);
+      $("history-hint").style.display = filtered.length ? "" : "none";
+    }
+    function setHistoryFilter(id) { historyFilter = id; historyShown = HISTORY_STEP; renderHistory(); }
+    function showMoreHistory() { historyShown += HISTORY_STEP; renderHistory(); }
+
+    function historyRowHtml(w) {
+      const date = new Date(w.start.replace(" ", "T") + "Z");
+      const info = [w.seconds === null ? "" : fmtDuration(w.seconds), plural(w.sets, "serie", "serie"), w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : ""].filter(Boolean).join(", ");
+      return `<div class="swipe" style="border-radius:20px"><div class="swipe-bg">Elimina</div>
+        <button type="button" class="swipe-fg w-full flex items-center gap-3 text-left" style="background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:11px 14px 11px 11px" data-swipe="workout" data-arg="${Number(w.id)}" onclick="openHistoryWorkout(${Number(w.id)})">
+          <span class="shrink-0 flex flex-col items-center justify-center" style="width:48px; height:54px; border-radius:14px; background:${historyColor(w.routine_id)}; color:#000">
+            <span class="text-xs font-semibold" style="line-height:1.2">${WEEKDAYS[(date.getDay() + 6) % 7]}</span>
+            <span class="text-xl font-bold" style="line-height:1.1">${date.getDate()}</span>
+          </span>
+          <span class="flex-1 min-w-0">
+            <span class="flex justify-between items-center gap-2">
+              <span class="text-base font-bold text-fg truncate">${esc(w.name)}</span>
+              <span class="text-xs shrink-0">${percentHtml(w.volume_change, " volume")}</span>
+            </span>
+            <span class="block text-xs text-fg-3 truncate" style="margin-top:2px">${w.top ? `${esc(w.top.name)} ${esc(formatSet(w.top))}` : "Nessuna serie"}</span>
+            <span class="block text-xs text-muted" style="margin-top:2px">${esc(info)}</span>
+          </span>
+        </button></div>`;
     }
 
-    // Carica una pagina di cronologia. reset=true riparte dall'inizio (cambio tab, dopo un'eliminazione).
-    async function fetchHistoryPage(reset) {
-      if (reset) { historyCount = 0; historyItems = []; }
-      const data = await api(`/api/workouts/history?limit=${HISTORY_PAGE}&offset=${historyCount}`);
-      historyItems = historyItems.concat(data.items);
-      historyCount = historyItems.length;
-      renderHistory();
-      $("history-more").classList.toggle("hidden", !data.has_more);
+    // ---- Un allenamento ----
+    async function openHistoryWorkout(id) {
+      const scroll = window.scrollY;
+      if (await loadHistoryWorkout(id)) {
+        historyScroll = scroll;
+        showHistoryPage("workout");
+        window.scrollTo(0, 0);
+      }
+    }
+    const loadHistoryWorkout = guard(async (id) => {
+      historyWorkout = await api(`/api/history/${id}`);
+      renderHistoryWorkout();
+      return true;
+    });
+
+    function changeHtml(change) {
+      if (!change) return "";
+      if (!change.value) return `<span class="text-muted">uguale</span>`;
+      const unit = change.unit === "kg" ? "kg" : change.unit === "time" ? "s" : "rip.";
+      return `<span class="${change.value > 0 ? "text-good" : "text-warn"} font-semibold">${change.value > 0 ? "+" : "−"}${kgText(Math.abs(change.value))} ${unit}</span>`;
     }
 
-    // Dopo una modifica ricarica ciò che l'utente già vede, senza riportarlo in cima alla lista
-    async function reloadHistoryInPlace() {
-      const limit = Math.min(Math.max(historyCount, HISTORY_PAGE), 100);
-      const data = await api(`/api/workouts/history?limit=${limit}&offset=0`);
-      historyItems = data.items;
-      historyCount = historyItems.length;
-      renderHistory();
-      $("history-more").classList.toggle("hidden", !data.has_more);
+    function renderHistoryWorkout() {
+      const w = historyWorkout, date = new Date(w.start.replace(" ", "T") + "Z");
+      const day = capital(date.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }));
+      const exercises = w.exercises.map(e => `
+        <div class="border-b border-soft" style="padding:13px 0">
+          <div class="flex justify-between items-center gap-3">
+            <span class="text-base font-bold text-fg min-w-0">${esc(e.name)}</span><span class="text-sm shrink-0">${changeHtml(e.change)}</span>
+          </div>
+          <div class="flex flex-wrap gap-2" style="margin-top:8px">${e.sets.map(s => {
+            setIndex[s.id] = { ...s, exercise: e.name };
+            return `<button type="button" onclick="openSetEditor(${Number(s.id)})" class="btn-secondary tabular-nums" style="min-height:40px; padding:0 12px">${esc(formatSet(s))}</button>`;
+          }).join("")}</div>
+          ${w.previous_start ? `<p class="text-xs text-muted" style="margin-top:8px">${e.previous ? `prima ${esc(compactSets(e.previous))}` : "l'altra volta non c'era"}</p>` : ""}
+        </div>`).join("");
+      $("history-workout").innerHTML = `
+        <button type="button" onclick="backToHistory()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Storico</button>
+        <div class="flex items-center gap-3">
+          <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${historyColor(w.routine_id)}"></span>
+          <div class="min-w-0">
+            <h2 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${esc(w.name)}</h2>
+            <p class="text-sm text-muted">${esc(day)}, ${localTime(w.start)}${w.end ? `–${localTime(w.end)}` : ""}</p>
+          </div>
+        </div>
+        <div class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          ${statTile("Durata", w.seconds === null ? "–" : shortDuration(w.seconds))}${statTile("Serie", String(w.sets))}${statTile("Volume", w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : "–", percentHtml(w.volume_change))}
+        </div>
+        <div>
+          ${w.previous_start ? `<p class="text-sm text-fg-3">Confronto con ${esc(w.name)} del ${esc(fmtDateIt(localDay(w.previous_start)))}</p>` : ""}
+          ${exercises || "<p class='text-muted text-sm'>Nessuna serie registrata.</p>"}
+          ${w.skipped.length ? `<p class="text-xs text-muted" style="margin-top:12px">Non fatti questa volta: ${esc(w.skipped.join(", "))}.</p>` : ""}
+          ${exercises ? `<p class="text-xs text-faint" style="margin-top:8px">Tocca una serie per correggerla o eliminarla.</p>` : ""}
+        </div>
+        <div class="card">
+          <div class="flex justify-between items-center gap-3">
+            <h3 class="text-base font-bold text-fg">Note</h3>
+            <button type="button" class="link" style="padding:8px 0" onclick="openNotesEditor()">${w.notes ? "Modifica" : "Aggiungi"}</button>
+          </div>
+          ${w.notes ? `<p class="text-sm text-fg-3 whitespace-pre-wrap leading-relaxed">${esc(w.notes)}</p>` : ""}
+        </div>
+        <button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:46px" onclick="deleteWorkout(${Number(w.id)})">Elimina allenamento</button>`;
     }
 
-    const loadHistory = guard(() => fetchHistoryPage(true));
-    const loadMoreHistory = guard(() => fetchHistoryPage(false));
+    // ---- Riepilogo del mese ----
+    async function openMonthRecap(month) {
+      const scroll = window.scrollY;
+      if (await loadMonthRecap(month)) {
+        historyScroll = scroll;
+        showHistoryPage("month");
+        window.scrollTo(0, 0);
+      }
+    }
+    const loadMonthRecap = guard(async (month) => {
+      recapMonth = month;
+      const [y, m] = month.split("-").map(Number), today = new Date();
+      const running = month === isoDay(today).slice(0, 7);          // mese in corso: si confronta con gli stessi giorni di quello prima
+      const start = new Date(y, m - 1, 1), before = new Date(y, m - 2, 1), beforeDays = new Date(y, m - 1, 0).getDate();
+      const lastDay = Math.min(today.getDate(), beforeDays);
+      const query = new URLSearchParams({
+        start: start.toISOString(), end: (running ? addDays(today, 1) : new Date(y, m, 1)).toISOString(),
+        previous_start: before.toISOString(), previous_end: (running ? addDays(before, lastDay) : start).toISOString()
+      });
+      const data = await api(`/api/history/recap?${query}`);
+      if (month !== recapMonth) return false;
+      renderMonthRecap(month, data, monthName(isoDay(before).slice(0, 7)), running ? { day: today.getDate(), lastDay } : null);
+      return true;
+    });
+    function moveRecap(delta) {
+      const [y, m] = recapMonth.split("-").map(Number);
+      loadMonthRecap(isoDay(new Date(y, m - 1 + delta, 1)).slice(0, 7));
+    }
+
+    function renderMonthRecap(month, data, beforeName, running) {
+      const { current: c, previous: p, routines: list, growth } = data;
+      const oldest = historyData.workouts.length ? localDay(historyData.workouts[historyData.workouts.length - 1].start).slice(0, 7) : month;
+      const diff = c.workouts - p.workouts;
+      const parts = [];
+      if (!c.workouts) parts.push("Nessun allenamento in questo mese.");
+      else {
+        parts.push(plural(c.workouts, "allenamento", "allenamenti")
+          + (!p.workouts ? "." : diff === 0 ? `, come a${beforeName.startsWith("a") ? "d" : ""} ${beforeName}.` : `, ${Math.abs(diff)} ${diff > 0 ? "più" : "meno"} di ${beforeName}.`));
+        if (growth.length) parts.push(`${growth[0].name}: +${fmtMetric(growth[0].kind, growth[0].delta)}${growth[0].kind === "kg" ? " di 1RM stimato" : ""}.`);
+      }
+      const row = (label, key, format, absolute) => {
+        const now = c[key], old = p[key], max = Math.max(now, old, 1);
+        const delta = !p.workouts || !old ? "" : absolute
+          ? (now === old ? `<span class="text-muted">uguale</span>` : `<span class="${now > old ? "text-good" : "text-warn"} font-semibold">${now > old ? "+" : "−"}${Math.abs(now - old)}</span>`)
+          : percentHtml(Math.round((now - old) / old * 100));
+        const bar = (value, color, bold) => `<div class="flex items-center gap-3" style="margin-top:6px">
+          <div class="flex-1 min-w-0"><div style="height:12px; border-radius:5px; background:${color}; width:${(value / max * 100).toFixed(1)}%"></div></div>
+          <span class="text-sm tabular-nums text-right shrink-0 ${bold ? "font-bold text-fg" : "text-muted"}" style="width:86px">${esc(format(value))}</span></div>`;
+        return `<div><div class="flex justify-between items-center text-sm"><span class="font-semibold text-fg">${label}</span>${delta}</div>
+          ${bar(now, "var(--brand)", true)}${p.workouts ? bar(old, "var(--faint)", false) : ""}</div>`;
+      };
+      const arrow = (delta, symbol, label, off) => `<button type="button" onclick="moveRecap(${delta})" aria-label="${label}" ${off ? "disabled" : ""} class="${off ? "text-faint" : "text-brand"} shrink-0" style="width:44px; height:44px; font-size:26px; ${off ? "opacity:.4" : ""}">${symbol}</button>`;
+      const caption = running ? `1–${running.day}, rispetto a 1–${running.lastDay} ${beforeName}` : `rispetto a ${beforeName}`;
+      const total = list.reduce((sum, r) => sum + r.count, 0);
+      $("history-month").innerHTML = `
+        <button type="button" onclick="backToHistory()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Storico</button>
+        <div class="flex justify-between items-center gap-2" style="margin-top:0">
+          ${arrow(-1, "‹", "Mese precedente", month <= oldest)}
+          <div class="text-center min-w-0"><h2 class="text-xl font-bold text-fg">${esc(capital(monthName(month)))}</h2><p class="text-xs text-muted">${esc(caption)}</p></div>
+          ${arrow(1, "›", "Mese successivo", month >= isoDay(new Date()).slice(0, 7))}
+        </div>
+        <p class="text-2xl font-bold tracking-tight text-fg" style="line-height:1.25; overflow-wrap:anywhere">${esc(parts.join(" "))}</p>`
+        + (!c.workouts ? "" : `
+        <div class="card space-y-4">${row("Allenamenti", "workouts", fmtNum, true)}${row("Tempo", "seconds", s => s ? shortDuration(s) : "–")}${row("Volume", "volume", v => `${fmtNum(Math.round(v))} kg`)}</div>
+        <div class="card space-y-3">
+          <h3 class="text-lg font-bold text-fg">Che schede hai fatto</h3>
+          <div class="flex" style="gap:4px" aria-hidden="true">${list.map(r => `<span style="flex:${r.count}; height:22px; border-radius:7px; background:${historyColor(r.id)}"></span>`).join("")}</div>
+          <div class="space-y-2">${list.map(r => `<div class="flex items-center gap-2 text-sm"><span class="shrink-0" style="width:10px; height:10px; border-radius:5px; background:${historyColor(r.id)}"></span><span class="flex-1 min-w-0 truncate text-fg">${esc(r.name)}</span><span class="text-muted tabular-nums">${plural(r.count, "volta", "volte")}${total > 1 ? `, ${Math.round(r.count / total * 100)}%` : ""}</span></div>`).join("")}</div>
+        </div>
+        ${!p.workouts ? "" : `<div class="card space-y-3">
+          <div><h3 class="text-lg font-bold text-fg">Dove sei cresciuto</h3><p class="text-xs text-muted">Il migliore del periodo, rispetto a prima. Con i pesi è l'1RM stimato.</p></div>
+          ${growth.map(g => `<div class="flex justify-between items-center gap-3 text-sm"><span class="text-fg min-w-0 truncate">${esc(g.name)}</span>
+            <span class="shrink-0 tabular-nums"><span class="text-muted">${fmtNum(g.before)} → ${esc(fmtMetric(g.kind, g.now))}</span> <span class="text-good font-bold" style="margin-left:6px">+${fmtNum(g.delta)}</span></span></div>`).join("") || "<p class='text-sm text-muted'>Nessun esercizio sopra il livello del periodo precedente.</p>"}
+        </div>`}`);
+    }
 
     // Note di un allenamento già concluso
-    function openNotesEditor(workoutId) {
-      const item = historyItems.find(w => w.id === workoutId);
-      if (!item) return;
-      editingNotesWorkoutId = workoutId;
-      $("notes-text").value = item.notes || "";
+    function openNotesEditor() {
+      editingNotesWorkoutId = historyWorkout.id;
+      $("notes-text").value = historyWorkout.notes || "";
       $("notes-modal").classList.remove("hidden");
     }
 
     const saveNotesModal = guard(async () => {
       const text = $("notes-text").value.trim();
       await api(`/api/workouts/${editingNotesWorkoutId}/notes`, { method: "PUT", body: JSON.stringify({ notes: text }) });
-      const item = historyItems.find(w => w.id === editingNotesWorkoutId);
-      if (item) item.notes = text;
+      if (historyWorkout && historyWorkout.id === editingNotesWorkoutId) { historyWorkout.notes = text; renderHistoryWorkout(); }
       closeModal("notes-modal");
-      renderHistory();
     });
 
     // Note dell'allenamento in corso: si salvano quando il campo perde il focus
@@ -1605,7 +1776,9 @@
 
     // La vista da aggiornare dipende da dove si trova l'utente
     async function refreshAfterSetChange() {
-      if (currentTab === "history") await reloadHistoryInPlace();
+      if (currentTab === "history") {
+        await Promise.all([loadHistoryWorkout(historyWorkout.id), fetchHistory()]);   // cambia anche la riga nell'elenco
+      }
       else await refreshActiveWorkout();
     }
 
@@ -1642,7 +1815,9 @@
     const deleteWorkout = guard(async (id) => {
       if (!confirm("Eliminare definitivamente questo allenamento?")) return;
       await api(`/api/workouts/${id}`, { method: "DELETE" });
-      await loadHistory();
+      if ($("history-main").classList.contains("hidden")) backToHistory();
+      await fetchHistory();
+      toast("Allenamento eliminato.", "ok");
     });
 
     // ============================ Tab Progressi ============================
@@ -2177,16 +2352,25 @@
         statTile("Record", fmtMetric(data.kind, data.record && data.record.value), data.record ? `<span class="text-muted">${esc(fmtDateIt(data.record.date))}</span>` : "")
         + statTile("Peso max", heaviest ? `${fmtNum(heaviest.weight)} kg` : "–", heaviest ? `<span class="text-muted">per ${heaviest.duration !== null ? `${Number(heaviest.duration)} s` : Number(heaviest.reps)}</span>` : "")
         + statTile("RIR medio", data.avg_rir === null ? "–" : fmtNum(data.avg_rir));
-      $("pe-recent").innerHTML = data.recent.map(r => `
+      renderSessions(5);
+      return true;
+    });
+
+    // Elenco delle volte in cui l'esercizio è stato fatto: è di sempre, non solo del periodo scelto
+    function renderSessions(limit) {
+      const { recent, kind } = exerciseData;
+      $("pe-recent").innerHTML = recent.slice(0, limit).map(r => `
         <div class="flex justify-between items-center gap-3 border-b border-soft" style="padding:10px 0">
           <span class="min-w-0">
             <span class="block text-sm font-semibold text-fg">${esc(compactSets(r.sets))}</span>
             <span class="block text-xs text-muted mt-1">${esc(fmtDateIt(r.date))}, ${esc(r.routine)}</span>
           </span>
-          <span class="text-sm font-bold text-fg tabular-nums shrink-0">${esc(fmtMetric(data.kind, r.value))}</span>
-        </div>`).join("") || "<p class='text-faint text-xs'>Mai svolto in questo periodo.</p>";
-      return true;
-    });
+          <span class="text-sm font-bold text-fg tabular-nums shrink-0">${esc(fmtMetric(kind, r.value))}</span>
+        </div>`).join("") || "<p class='text-faint text-xs'>Mai svolto finora.</p>";
+      $("pe-all").classList.toggle("hidden", recent.length <= limit);
+      $("pe-all").textContent = `Vedi tutte (${recent.length})`;
+    }
+    function showAllSessions() { renderSessions(Infinity); }
 
     function setExerciseMetric(metric) { exerciseMetric = metric; renderExerciseChart(); }
 

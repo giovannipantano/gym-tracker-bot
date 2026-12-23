@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
@@ -27,6 +28,7 @@ from src.auth import (
     verify_unsubscribe_signature,
 )
 from src.catalog import MUSCLE_GROUPS
+from src.history import history_list, month_recap, workout_detail
 from src.pages import render_index
 from src.progress import (
     RELATIVE_COUNT,
@@ -678,6 +680,35 @@ def api_history(
             ]
         })
     return {"items": items, "has_more": has_more}
+
+
+# --- Storico: diario, dettaglio e riepilogo del mese --------------------------------
+@app.get("/api/history")
+def api_history_list(user: dict = Depends(get_current_user)):
+    return history_list(user["id"])
+
+
+def _utc_text(value: datetime) -> str:
+    """Data ISO del browser -> formato del database (UTC). Senza fuso si intende già UTC."""
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc)
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+@app.get("/api/history/recap")
+def api_history_recap(
+    start: datetime, end: datetime, previous_start: datetime, previous_end: datetime,
+    user: dict = Depends(get_current_user),
+):
+    return month_recap(user["id"], *map(_utc_text, (start, end, previous_start, previous_end)))
+
+
+@app.get("/api/history/{workout_id}")
+def api_history_detail(workout_id: int, user: dict = Depends(get_current_user)):
+    data = workout_detail(user["id"], workout_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Allenamento non trovato")
+    return data
 
 
 @app.delete("/api/workouts/{workout_id}")

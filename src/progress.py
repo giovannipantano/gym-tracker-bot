@@ -19,7 +19,8 @@ from src.routines import list_routines
 NO_ROUTINE = 0                    # id convenzionale degli allenamenti senza scheda (liberi o di schede eliminate)
 NO_ROUTINE_NAME = "Senza scheda"
 SPARK_POINTS = 12                 # punti dei mini grafici
-RECENT_SESSIONS = 5
+RECENT_SESSIONS = 5               # sedute usate per la durata media di una scheda
+MAX_LISTED_SESSIONS = 200         # volte elencate nella pagina di un esercizio
 SUGGEST_AFTER = 3                 # volte dopo le quali un esercizio fuori scheda viene proposto come titolare
 FLAT_THRESHOLD = 0.01             # sotto l'1% di variazione l'andamento è «stabile»
 WEEKS = 12                        # settimane del grafico peso + allenamento
@@ -34,34 +35,36 @@ def _key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def _load_workouts(user_id: int, routines: list[dict]) -> list[dict]:
-    """Allenamenti conclusi dell'utente, dal più vecchio, ciascuno con le sue serie e la sua scheda."""
+def _load_workouts(user_id: int, routines: list[dict], include_empty: bool = False) -> list[dict]:
+    """Allenamenti conclusi dell'utente, dal più vecchio, ciascuno con le sue serie e la sua scheda.
+    Quelli senza serie servono solo allo storico: le statistiche li ignorano."""
     ids = {r["id"] for r in routines}
     by_name = {_key(r["name"]): r["id"] for r in routines}
     with get_connection() as conn:
         rows = conn.execute("""
-            SELECT id, start_time, routine_id, split_name,
+            SELECT id, start_time, end_time, routine_id, split_name,
                    CAST(strftime('%s', end_time) AS INTEGER) - CAST(strftime('%s', start_time) AS INTEGER)
             FROM workouts
             WHERE user_id = ? AND is_active = 0
             ORDER BY start_time, id
         """, (user_id,)).fetchall()
         set_rows = conn.execute("""
-            SELECT s.workout_id, s.exercise_name, s.weight, s.reps, s.duration_seconds, s.rir
+            SELECT s.workout_id, s.id, s.exercise_name, s.weight, s.reps, s.duration_seconds, s.rir
             FROM sets s JOIN workouts w ON w.id = s.workout_id
             WHERE w.user_id = ? AND w.is_active = 0
             ORDER BY s.id
         """, (user_id,)).fetchall()
 
     sets_by_workout: dict[int, list[dict]] = {}
-    for workout_id, name, weight, reps, duration, rir in set_rows:
+    for workout_id, set_id, name, weight, reps, duration, rir in set_rows:
         sets_by_workout.setdefault(workout_id, []).append({
-            "name": " ".join(name.split()), "weight": weight or 0, "reps": reps or 0, "duration": duration, "rir": rir,
+            "id": set_id, "name": " ".join(name.split()), "weight": weight or 0, "reps": reps or 0,
+            "duration": duration, "rir": rir,
         })
 
     workouts = []
-    for workout_id, start, routine_id, split, seconds in rows:
-        if workout_id not in sets_by_workout:
+    for workout_id, start, end, routine_id, split, seconds in rows:
+        if workout_id not in sets_by_workout and not include_empty:
             continue
         if routine_id not in ids:
             # Allenamenti della vecchia versione (o di una scheda poi ricreata): vale il nome della scheda
@@ -69,7 +72,8 @@ def _load_workouts(user_id: int, routines: list[dict]) -> list[dict]:
         if seconds is not None and not 0 <= seconds <= MAX_PLAUSIBLE_WORKOUT_SECONDS:
             seconds = None        # allenamento dimenticato aperto: durata senza significato
         workouts.append({
-            "start": start, "routine_id": routine_id, "split": split, "seconds": seconds, "sets": sets_by_workout[workout_id],
+            "id": workout_id, "start": start, "end": end, "routine_id": routine_id, "split": split, "seconds": seconds,
+            "sets": sets_by_workout.get(workout_id, []),
         })
     return workouts
 
@@ -248,7 +252,7 @@ def routine_progress(user_id: int, routine_id: int, days: int) -> dict | None:
 
 
 def exercise_progress(user_id: int, name: str, days: int) -> dict:
-    """Andamento di un esercizio in tutte le schede, record di sempre e ultime volte."""
+    """Andamento di un esercizio in tutte le schede nel periodo; record ed elenco delle volte sono di sempre."""
     routines = list_routines(user_id)
     names = {r["id"]: r["name"] for r in routines}
     everything = _load_workouts(user_id, routines)
@@ -265,7 +269,7 @@ def exercise_progress(user_id: int, name: str, days: int) -> dict:
     rirs = [s["rir"] for _, sets in sessions for s in sets if s["rir"] is not None]   # 0 è un valore valido
 
     recent = []
-    for workout, sets in reversed(sessions[-RECENT_SESSIONS:]):
+    for workout, sets in reversed(ever[-MAX_LISTED_SESSIONS:]):
         values = [_set_value(s, kind) for s in sets if _set_kind(s) == kind]
         recent.append({
             "date": workout["start"][:10], "routine": names.get(workout["routine_id"], NO_ROUTINE_NAME),
