@@ -553,3 +553,31 @@ def test_rename_endpoints(client, logged):
     assert client.post("/api/exercises/rename", json={**params, "new_name": "   "}, headers=logged).status_code == 422
     assert client.get("/api/exercises/rename-preview", params=params).status_code == 401
     assert client.post("/api/exercises/rename", json=params).status_code == 401
+
+
+def test_start_and_log_return_the_active_workout(client, logged):
+    started = client.post("/api/workout/start", headers=logged, json={"routine_id": None}).json()
+    assert started["workout"]["active"] is True and started["workout"]["sets"] == []
+    body = {"exercise": "Panca", "sets": [{"weight": 80, "reps": 6, "rir": 0}]}
+    logged_set = client.post("/api/workout/sets", headers=logged, json=body).json()
+    active = client.get("/api/workout/active", headers=logged).json()
+    assert logged_set["workout"]["sets"] == active["sets"] and active["sets"][0]["rir"] == 0
+
+
+def test_logged_workout_is_only_the_users_own(client):
+    a = auth(register(client, "a@example.com").json()["token"])
+    b = auth(register(client, "b@example.com").json()["token"])
+    client.post("/api/workout/start", headers=a, json={"routine_id": None})
+    client.post("/api/workout/sets", headers=a, json={"exercise": "Segreto", "sets": [{"weight": 80, "reps": 6}]})
+    client.post("/api/workout/start", headers=b, json={"routine_id": None})
+    res = client.post("/api/workout/sets", headers=b, json={"exercise": "Squat", "sets": [{"weight": 100, "reps": 5}]}).json()
+    assert [s["exercise"] for s in res["workout"]["sets"]] == ["Squat"]
+
+
+def test_page_is_compressed_and_versioned_files_are_cached(client):
+    page = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert page.headers["content-encoding"] == "gzip" and page.headers["cache-control"] == "no-cache"
+    assert "content-encoding" not in client.get("/", headers={"Accept-Encoding": "identity"}).headers
+    assert "immutable" in client.get("/static/vendor/tailwind.css?v=1").headers["cache-control"]
+    assert "immutable" not in client.get("/static/manifest.json").headers.get("cache-control", "")
+    assert client.get("/api/public-config").headers["cache-control"] == "no-store"

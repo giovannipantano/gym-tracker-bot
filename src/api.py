@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -97,6 +98,9 @@ async def no_store_and_access_log(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif path.startswith("/static/vendor/") and "v" in request.query_params and response.status_code == 200:
+        # L'indirizzo contiene la versione del file (?v=...): il telefono può tenerlo per sempre
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     if path.startswith(_LOGGED_PREFIXES):
         uid = getattr(request.state, "user_id", None)
         access_log.info(
@@ -105,6 +109,10 @@ async def no_store_and_access_log(request: Request, call_next):
             uid if uid is not None else "-", _client_ip(request),
         )
     return response
+
+
+# Pagina, script e risposte viaggiano compressi: circa un terzo dei dati
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
 
 
 # --- Limiti anti abuso -------------------------------------------------------------
@@ -588,13 +596,13 @@ def _plausible_duration(seconds):
     return int(seconds)
 
 
-@app.get("/api/workout/active")
-def api_get_active(user: dict = Depends(get_current_user)):
-    active = get_active_workout(user["id"])
+def _active_workout(user_id: int) -> dict:
+    """Allenamento in corso con scheda e serie. Lo restituiscono anche avvio e serie salvate: basta una richiesta."""
+    active = get_active_workout(user_id)
     if not active:
         return {"active": False}
     w_id, split_name, start_time, routine_id = active
-    meta, sets = get_workout_details(user["id"], w_id)
+    meta, sets = get_workout_details(user_id, w_id)
     return {
         "active": True,
         "id": w_id,
@@ -602,13 +610,18 @@ def api_get_active(user: dict = Depends(get_current_user)):
         "start_time": start_time,
         "notes": meta[3],
         "elapsed_seconds": max(0, meta[4] or 0),   # il timer dell'app riparte da qui
-        "routine": routine_store.get_routine(user["id"], routine_id) if routine_id else None,
+        "routine": routine_store.get_routine(user_id, routine_id) if routine_id else None,
         "sets": [
             {"id": s[5], "exercise": s[0], "order": s[1], "weight": s[2], "reps": s[3], "duration": s[4],
              "rir": s[6]}
             for s in sets
         ]
     }
+
+
+@app.get("/api/workout/active")
+def api_get_active(user: dict = Depends(get_current_user)):
+    return _active_workout(user["id"])
 
 
 @app.post("/api/workout/start")
@@ -622,7 +635,7 @@ def api_start_workout(req: StartWorkoutReq, user: dict = Depends(get_current_use
             raise HTTPException(status_code=404, detail="Scheda non trovata")
         name = routine["name"]
     w_id = start_new_workout(user["id"], name, req.routine_id)
-    return {"id": w_id, "split": name}
+    return {"id": w_id, "split": name, "workout": _active_workout(user["id"])}
 
 
 @app.post("/api/workout/sets")
@@ -632,7 +645,7 @@ def api_log_sets(req: LogSetsReq, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Nessuna sessione attiva")
     entries = [s.model_dump() for s in req.sets]
     log_sets_batch(user["id"], active[0], req.exercise, entries)
-    return {"status": "ok"}
+    return {"status": "ok", "workout": _active_workout(user["id"])}
 
 
 @app.delete("/api/workout/sets/last")
