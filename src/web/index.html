@@ -134,7 +134,73 @@
     @media (max-width: 360px) { .aw-step { width: 58px; font-size: 17px; } .aw-kg { font-size: 34px; } }
     /* Sui telefoni bassi la barra degli esercizi scorre con la pagina: fissa, coprirebbe «Salva serie» */
     @media (max-height: 720px) { #aw-nav { position: static; } }
+    .aw-kg-wrap { position: relative; display: block; width: 122px; min-width: 0; }   /* il numero resta al centro, «kg» gli sta accanto */
+    .aw-kg-wrap input { width: 100%; }
+    .aw-kg-wrap span { position: absolute; left: 100%; bottom: 9px; margin-left: 3px; font-size: 14px; }
+    @media (max-width: 360px) { .aw-kg-wrap { width: 94px; } .aw-kg-wrap span { bottom: 6px; margin-left: 1px; font-size: 13px; } }
     .in-workout #install-banner { display: none; }
+
+    /* Testata di ogni schermata: stessa altezza ovunque, così i titoli non saltano passando da una all'altra */
+    .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -4px; }
+    .page-head .link { font-size: 15px; min-height: 44px; flex: none; }
+    .back { display: flex; align-items: center; min-height: 44px; margin-top: -4px; padding-right: 12px; font-size: 15px; font-weight: 600; color: var(--brand); }
+    .space-y-4 > .back + * { margin-top: 4px !important; }
+    /* Icona «i»: si tocca su 44×44 senza allargare la riga */
+    .info { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -13px -12px -13px -8px; vertical-align: middle; color: var(--muted); }
+    #app main { overflow-x: clip; }
+    #main-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #main-nav button { min-height: 49px; justify-content: center; }
+    input[type="date"].field { -webkit-appearance: none; appearance: none; min-height: 46px; }
+    .seg button { min-height: 36px; }
+    .label-row { display: flex; align-items: center; height: 17px; margin-bottom: 6px; }   /* l'icona non abbassa il campo sotto */
+    .label-row .label { margin: 0; }
+    .tile-label { white-space: nowrap; font-size: min(12px, 3.4vw); }
+    @media (max-width: 360px) {
+      .card h3.text-lg { font-size: 16px; }
+      #build-periods button { padding-left: 8px; padding-right: 8px; }
+      #bw-row { flex-wrap: wrap; }
+      #bw-row #bw-date { flex: 1 0 100% !important; }
+      #bw-row #bw-input { flex: 1; }
+    }
+    .odd-last > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+    /* Finestre che salgono dal basso */
+    .sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.5); padding-bottom: var(--keyboard, 0px); animation: sheet-dim .2s ease; }
+    .sheet:not(.hidden) { display: flex; flex-direction: column; justify-content: flex-end; }
+    .sheet-box { width: 100%; max-width: 32rem; margin: 0 auto; max-height: calc(100% - env(safe-area-inset-top) - 12px); overflow-y: auto; overscroll-behavior: contain;
+                 background: var(--surface); border-radius: 24px 24px 0 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); animation: sheet-up .26s cubic-bezier(.2,.8,.2,1); }
+    .sheet-grab { height: 28px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
+    .sheet-grab::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--seg-bg); }
+    .sheet-box .btn-primary, .sheet-box .btn-secondary, .sheet-box .btn-danger { min-height: 50px; font-size: 15px; }
+    .sheet.closing { opacity: 0; transition: opacity .18s ease; }
+    .sheet.closing .sheet-box { transform: translateY(100%); transition: transform .18s ease-in; }
+    .sheet-open { overflow: hidden; }
+    @keyframes sheet-up { from { transform: translateY(100%); } }
+    @keyframes sheet-dim { from { background: rgba(0,0,0,0); } }
+
+    /* Avvisi: in basso, sopra la barra, dove arriva il pollice */
+    .toast { position: fixed; left: 16px; right: 16px; bottom: calc(61px + env(safe-area-inset-bottom)); z-index: 300; max-width: 30rem; margin: 0 auto; min-height: 50px; display: flex; align-items: center;
+             justify-content: space-between; gap: 12px; padding: 4px 16px; border-radius: 16px; background: #3A3A3C; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.35;
+             box-shadow: 0 8px 24px rgba(0,0,0,.3); animation: toast-in .2s ease; }
+    .toast.hidden { display: none; }
+    .toast-error { background: #C4001A; }
+    .toast button { flex: none; min-height: 44px; padding: 0 4px 0 12px; font-weight: 700; color: #7DB8FF; }
+    .toast-error button { color: #fff; }
+    .in-workout .toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
+    .sheet-open .toast, #app.hidden ~ .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 12px); }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+
+    /* Passaggi tra le pagine */
+    .in-fade { animation: in-fade .16s ease; }
+    .in-next { animation: in-next .22s cubic-bezier(.2,.8,.2,1); }
+    .in-back { animation: in-back .22s cubic-bezier(.2,.8,.2,1); }
+    @keyframes in-fade { from { opacity: 0; } }
+    @keyframes in-next { from { opacity: 0; transform: translateX(28px); } }
+    @keyframes in-back { from { opacity: 0; transform: translateX(-28px); } }
+    .skel { border-radius: 20px; background: var(--surface-2); animation: skel 1.1s ease-in-out infinite alternate; }
+    @keyframes skel { from { opacity: .9; } to { opacity: .4; } }
+    .set-pending { opacity: .55; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ph-faint::placeholder { color: var(--faint); }
 
@@ -145,8 +211,6 @@
                 padding-right: 22px; background: #d70015; color: #fff; font-weight: 700; font-size: 14px; }
     .swipe-fg { position: relative; touch-action: pan-y; will-change: transform; -webkit-user-select: none; user-select: none; }
     .swipe-fg.snap { transition: transform .2s ease; }
-    .touch-only { display: none; }
-    @media (hover: none) and (pointer: coarse) { .touch-only { display: block; } }
 
     /* Selettori a scelta singola (stile iOS) */
     .seg { background: var(--seg-bg); }
@@ -184,9 +248,6 @@
 </head>
 <body class="bg-app text-fg min-h-screen select-none">
   <div id="status-cap" aria-hidden="true"></div>
-
-  <!-- Notifiche a comparsa -->
-  <div id="toast" class="hidden"></div>
 
   <!-- ==================== OFFLINE ==================== -->
   <div id="offline-view" class="hidden fixed inset-0 z-50 bg-app flex flex-col items-center justify-center p-8 text-center space-y-4">
@@ -281,26 +342,23 @@
       </button>
     </header>
 
-    <main class="p-4 max-w-lg mx-auto space-y-5">
+    <main class="p-4 max-w-lg mx-auto">
 
       <!-- ==================== TAB 1: WORKOUT ==================== -->
       <section id="tab-workout" class="space-y-4">
 
         <!-- Nessun workout attivo -->
         <div id="no-workout-view" class="hidden space-y-5">
-          <div>
-            <p id="home-date" class="text-sm text-muted"></p>
-            <h2 id="home-hello" class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere"></h2>
+          <div class="page-head">
+            <h2 id="home-hello" class="text-2xl font-bold tracking-tight text-fg min-w-0" style="overflow-wrap:anywhere; font-size:min(24px, 5.5vw); line-height:1.25"></h2>
+            <button type="button" id="home-month" class="link" onclick="toggleMonth()">Mese</button>
           </div>
-          <div id="home-calendar"></div>
+          <div id="home-calendar" style="margin-top:12px"></div>
           <div id="no-routines-card" class="hidden card space-y-3">
             <p class="text-sm font-semibold text-fg-2">Non hai ancora una scheda</p>
-            <p class="text-xs text-muted">Creane una tua o importala da un file CSV. Puoi comunque allenarti subito con l'allenamento libero.</p>
-            <div class="flex gap-2">
-              <button class="btn-secondary flex-1" onclick="switchTab('routines')">Vai alle schede</button>
-            </div>
+            <button class="btn-secondary w-full" style="min-height:46px" onclick="switchTab('routines')">Vai alle schede</button>
           </div>
-          <div id="home-card" class="card space-y-4"></div>
+          <div id="home-card" class="card space-y-4"><div class="skel" style="height:210px"></div></div>
           <div id="home-others"></div>
         </div>
 
@@ -328,26 +386,25 @@
             <div>
               <h2 id="aw-name" class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere"></h2>
               <p id="aw-note" class="text-sm text-muted mt-1"></p>
-              <p id="aw-last" class="text-sm text-warn mt-1" style="min-height:20px"></p>
             </div>
 
             <div class="card space-y-3">
               <div class="flex justify-between items-center gap-3 text-sm">
                 <span id="aw-set-number" class="font-bold text-fg shrink-0"></span>
-                <span id="aw-set-last" class="text-warn text-right min-w-0"></span>
+                <span id="aw-set-last" class="text-muted text-right min-w-0"></span>
               </div>
 
               <div>
                 <div class="flex justify-between items-center gap-2">
                   <button type="button" id="aw-minus" class="aw-step" onclick="stepWeight(-1)"></button>
-                  <label class="flex justify-center min-w-0" style="gap:5px; align-items:baseline">
-                    <input id="aw-weight" class="aw-number aw-kg" style="width:122px" type="text" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="0" aria-label="Peso in kg"
+                  <label class="aw-kg-wrap">
+                    <input id="aw-weight" class="aw-number aw-kg" type="text" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="0" aria-label="Peso in kg"
                       onfocus="this.select()" oninput="editDraft({ weight: this.value })" onkeydown="if (event.key === 'Enter') this.blur()" />
-                    <span class="text-base text-muted">kg</span>
+                    <span class="text-muted">kg</span>
                   </label>
                   <button type="button" id="aw-plus" class="aw-step" onclick="stepWeight(1)"></button>
                 </div>
-                <p id="aw-hint" class="text-xs text-center" style="margin-top:8px; min-height:16px"></p>
+                <p id="aw-hint" class="text-xs text-muted text-center" style="margin-top:8px"></p>
               </div>
 
               <div class="flex justify-between items-center gap-2">
@@ -387,11 +444,10 @@
       <section id="tab-history" class="hidden">
         <!-- Diario: una riga per allenamento -->
         <div id="history-main" class="space-y-4">
-          <h2 class="text-2xl font-bold tracking-tight text-fg">Storico</h2>
-          <div id="history-filters" class="flex gap-2 no-scrollbar" style="overflow-x:auto; margin:0 -16px; padding:12px 16px 0"></div>
-          <div id="history-list" class="space-y-5"></div>
+          <div class="page-head"><h2 class="text-2xl font-bold tracking-tight text-fg">Storico</h2></div>
+          <div id="history-filters" class="flex gap-2 no-scrollbar" style="overflow-x:auto; margin:8px -16px 0; padding:0 16px"></div>
+          <div id="history-list" class="space-y-5"><div class="skel" style="height:340px"></div></div>
           <button id="history-more" class="hidden btn-secondary w-full" style="min-height:46px" onclick="showMoreHistory()">Carica altri allenamenti</button>
-          <p id="history-hint" class="touch-only text-xs text-faint">Scorri un allenamento verso sinistra per eliminarlo.</p>
         </div>
 
         <!-- Un allenamento -->
@@ -405,28 +461,27 @@
       <!-- ==================== TAB 3: ANALYTICS & 1RM ==================== -->
       <section id="tab-stats" class="hidden">
         <div id="progress-main" class="space-y-5">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-fg">Metriche & Progressi</h2>
-          <p class="text-xs text-muted mt-1">Build, schede e statistiche personali</p>
-        </div>
+        <div class="page-head"><h2 class="text-2xl font-bold tracking-tight text-fg">Progressi</h2></div>
 
-        <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs"></div>
+        <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs" style="margin-top:8px"></div>
 
         <!-- Vista 1: panoramica -->
         <div id="stats-overview" class="space-y-5">
           <div class="card space-y-3">
             <div class="flex justify-between items-center gap-2">
-              <h3 class="text-lg font-bold text-fg">Build</h3>
+              <div>
+                <h3 class="text-lg font-bold text-fg">Build</h3>
+                <p class="text-xs text-muted">Serie a settimana</p>
+              </div>
               <div id="build-periods" class="seg flex p-0.5 rounded-xl text-[11px]" style="white-space:nowrap"></div>
             </div>
-            <div id="build-chart"></div>
+            <div id="build-chart"><div class="skel" style="height:300px"></div></div>
             <div id="build-legend" class="flex flex-wrap justify-center text-xs text-muted" style="gap:6px 18px"></div>
-            <p id="build-note" class="text-xs text-muted leading-relaxed"></p>
           </div>
 
           <div class="space-y-3">
-            <h3 class="text-lg font-bold text-fg">Per scheda</h3>
-            <div id="routine-cards" class="grid grid-cols-2 gap-3"></div>
+            <h3 class="text-lg font-bold text-fg">Per scheda <button type="button" class="info" onclick="openInfo('schede')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
+            <div id="routine-cards" class="grid grid-cols-2 gap-3 odd-last"></div>
             <div id="routine-cards-free"></div>
             <p id="routine-cards-note" class="text-xs text-muted"></p>
           </div>
@@ -444,13 +499,13 @@
 
           <div class="card space-y-3">
             <div>
-              <h3 class="text-lg font-bold text-fg">Peso corporeo</h3>
-              <div id="bw-summary" class="text-xs text-muted mt-1"></div>
+              <h3 class="text-lg font-bold text-fg">Peso corporeo <button type="button" class="info" onclick="openInfo('peso')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
+              <div id="bw-summary" class="text-sm text-muted mt-1"></div>
             </div>
-            <div class="flex gap-2 items-center">
-              <input id="bw-date" type="date" class="field" style="flex:1; min-width:0; padding:10px 12px; font-size:14px" aria-label="Data" />
-              <input id="bw-input" type="text" inputmode="decimal" autocomplete="off" placeholder="kg" class="field" style="width:84px; padding:10px 12px; font-size:15px" aria-label="Peso in kg" />
-              <button class="btn-primary" style="width:auto; padding:11px 16px" onclick="saveBodyWeight()">Salva</button>
+            <div id="bw-row" class="flex gap-2 items-center">
+              <input id="bw-date" type="date" class="field" style="flex:1; min-width:0; padding:10px 12px; font-size:15px" aria-label="Data" />
+              <input id="bw-input" type="text" inputmode="decimal" autocomplete="off" placeholder="kg" class="field" style="width:84px; min-height:46px; padding:10px 12px; font-size:15px" aria-label="Peso in kg" />
+              <button class="btn-primary" style="width:auto; min-height:46px; padding:0 16px" onclick="saveBodyWeight()">Salva</button>
             </div>
             <details id="bw-details">
               <summary class="link" style="padding:8px 0; cursor:pointer">Ultime pesate</summary>
@@ -459,18 +514,15 @@
           </div>
 
           <div class="card space-y-3">
-            <div>
-              <h3 class="text-lg font-bold text-fg">Peso e allenamento</h3>
-              <p class="text-xs text-muted mt-1">Ultime 12 settimane</p>
-            </div>
+            <h3 class="text-lg font-bold text-fg">Peso e allenamento</h3>
             <div id="ps-metrics" class="seg flex p-1 rounded-2xl text-xs"></div>
             <div id="ps-chart-wrap" style="position:relative; height:250px"><canvas id="weightChart"></canvas></div>
-            <p id="ps-text" class="text-sm text-fg-2 leading-relaxed"></p>
+            <p id="ps-text" class="text-sm text-muted leading-relaxed"></p>
           </div>
 
           <div class="card space-y-3">
             <div class="flex justify-between items-center gap-2">
-              <h3 class="text-lg font-bold text-fg">Forza rispetto al peso</h3>
+              <h3 class="text-lg font-bold text-fg">Forza rispetto al peso <button type="button" class="info" onclick="openInfo('forza')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
               <button type="button" id="ps-relative-edit" class="link shrink-0" style="padding:8px 0" onclick="openStrengthEditor()">Modifica</button>
             </div>
             <div id="ps-relative" class="space-y-3"></div>
@@ -481,14 +533,14 @@
 
         <!-- Progressi di una scheda -->
         <div id="progress-routine" class="hidden space-y-4">
-          <button type="button" onclick="backToProgress()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Progressi</button>
+          <button type="button" onclick="backToProgress()" class="back">‹ Progressi</button>
           <div class="flex justify-between items-center gap-3">
             <h2 id="pr-name" class="text-2xl font-bold tracking-tight text-fg min-w-0" style="overflow-wrap:anywhere"></h2>
             <div id="pr-periods" class="seg flex p-0.5 rounded-xl text-xs shrink-0" style="white-space:nowrap"></div>
           </div>
           <div id="pr-stats" class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
           <div id="pr-main">
-            <h3 class="text-base font-bold text-fg">In scheda</h3>
+            <h3 class="text-base font-bold text-fg">In scheda <button type="button" class="info" onclick="openInfo('valori')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
             <div id="pr-main-list"></div>
           </div>
           <div id="pr-extra" class="card">
@@ -496,12 +548,11 @@
             <p id="pr-extra-note" class="text-xs text-muted mt-1"></p>
             <div id="pr-extra-list"></div>
           </div>
-          <p id="pr-note" class="text-xs text-muted leading-relaxed"></p>
         </div>
 
         <!-- Progressi di un esercizio -->
         <div id="progress-exercise" class="hidden space-y-4">
-          <button type="button" id="pe-back" onclick="backToRoutine()" class="link" style="font-size:15px; padding:10px 12px 10px 0"></button>
+          <button type="button" id="pe-back" onclick="backToRoutine()" class="back"></button>
           <div>
             <h2 id="pe-name" class="text-2xl font-bold tracking-tight text-fg"></h2>
             <p id="pe-trend" class="text-sm mt-1"></p>
@@ -524,15 +575,12 @@
       <!-- ==================== TAB 4: SCHEDE ==================== -->
       <section id="tab-routines" class="hidden">
         <div id="routines-main" class="space-y-4">
-          <div>
-            <div class="flex justify-between items-center gap-3">
-              <h2 class="text-2xl font-bold tracking-tight text-fg">Schede</h2>
-              <button type="button" id="routines-order" class="hidden link" style="font-size:15px; padding:8px 0" onclick="toggleRoutinesOrder()"></button>
-            </div>
-            <p id="routines-hint" class="text-sm text-muted"></p>
+          <div class="page-head">
+            <h2 class="text-2xl font-bold tracking-tight text-fg">Schede</h2>
+            <button type="button" id="routines-order" class="hidden link" onclick="toggleRoutinesOrder()"></button>
           </div>
-          <div id="routines-list" class="space-y-2"></div>
-          <p id="routines-swipe-hint" class="touch-only text-xs text-faint">Scorri una scheda verso sinistra per eliminarla.</p>
+          <p id="routines-hint" class="text-sm text-muted" style="margin-top:0"></p>
+          <div id="routines-list" class="space-y-2" style="margin-top:8px"></div>
           <div>
             <button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="openRoutineEditor(true)">Nuova scheda</button>
             <button type="button" class="link w-full" style="font-size:15px; padding:14px 0 6px" onclick="openImport()">Importa da CSV</button>
@@ -540,7 +588,6 @@
           <details id="balance" class="hidden card">
             <summary class="text-base font-bold text-fg" style="cursor:pointer; padding:4px 0">Equilibrio del programma</summary>
             <div id="balance-table" class="space-y-2" style="margin-top:12px"></div>
-            <p id="balance-note" class="text-xs text-muted leading-relaxed" style="margin-top:12px"></p>
           </details>
         </div>
         <div id="routine-page" class="hidden space-y-4"></div>
@@ -549,17 +596,14 @@
 
       <!-- ==================== TAB 5: ACCOUNT ==================== -->
       <section id="tab-account" class="hidden space-y-4">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-fg">Account</h2>
-        </div>
+        <div class="page-head"><h2 class="text-2xl font-bold tracking-tight text-fg">Account</h2></div>
 
-        <form class="card space-y-2" onsubmit="event.preventDefault(); saveDisplayName();">
+        <form class="card space-y-2" style="margin-top:8px" onsubmit="event.preventDefault(); saveDisplayName();">
           <label class="label" for="acc-name" style="margin:0">Nome</label>
           <div class="flex gap-2">
             <input id="acc-name" class="field" maxlength="40" autocomplete="given-name" placeholder="Facoltativo" />
             <button type="submit" class="btn-secondary shrink-0">Salva</button>
           </div>
-          <p class="text-xs text-faint">Serve solo per salutarti nella schermata iniziale.</p>
         </form>
 
         <div class="card space-y-1">
@@ -579,7 +623,6 @@
         <div class="card space-y-2">
           <span class="label">Aspetto</span>
           <div id="theme-control" class="seg flex p-1 rounded-2xl text-xs"></div>
-          <p class="text-xs text-faint">«Automatico» segue l'impostazione chiaro/scuro del telefono.</p>
         </div>
 
         <div class="card space-y-2">
@@ -587,7 +630,7 @@
             <input id="acc-marketing" type="checkbox" class="mt-1 w-5 h-5 accent-blue-500" onchange="toggleMarketing(this.checked)" />
             <span>Voglio ricevere novità e aggiornamenti sull'app via email</span>
           </label>
-          <p class="text-xs text-faint">Puoi cambiare idea quando vuoi. Ogni email di novità contiene anche un link per disiscriversi.</p>
+          <p class="text-xs text-faint">Puoi disattivarle quando vuoi.</p>
         </div>
 
         <form class="card space-y-3" onsubmit="event.preventDefault(); changePassword();">
@@ -600,7 +643,7 @@
         <div class="card space-y-3">
           <span class="label">I tuoi dati</span>
           <button class="btn-secondary w-full" onclick="exportData()">Scarica una copia dei miei dati</button>
-          <p class="text-xs text-faint">Consulta l'<a href="/privacy" class="underline text-fg-3">informativa sulla privacy</a>.</p>
+          <a href="/privacy" class="link block text-center" style="padding:10px 0 4px">Privacy</a>
         </div>
 
         <button class="btn-secondary w-full" onclick="logout()">Esci</button>
@@ -627,7 +670,7 @@
       <button class="text-faint px-1 shrink-0" onclick="dismissInstall()" aria-label="Chiudi">✕</button>
     </div>
 
-    <nav class="fixed bottom-0 left-0 right-0 bg-nav backdrop-blur-2xl border-t border-line flex justify-around py-2.5 pb-safe z-30">
+    <nav id="main-nav" class="fixed bottom-0 left-0 right-0 bg-nav backdrop-blur-2xl border-t border-line pb-safe z-30">
       <button onclick="switchTab('workout')" id="nav-workout" class="flex flex-col items-center text-brand transition">
         <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" /></svg>
         <span class="text-[10px] font-semibold tracking-tight">Workout</span>
@@ -648,9 +691,10 @@
   </div>
 
   <!-- ==================== MODALE: NOME E NOTE DELLA SCHEDA ==================== -->
-  <div id="routine-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <form class="card space-y-4" onsubmit="event.preventDefault(); saveRoutineInfo();">
+  <div id="routine-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <form class="space-y-4" onsubmit="event.preventDefault(); saveRoutineInfo();">
         <h3 id="ed-title" class="text-lg font-bold"></h3>
         <div><label class="label" for="ed-name">Nome della scheda</label>
           <input id="ed-name" class="field" maxlength="50" autocomplete="off" placeholder="es. Push" /></div>
@@ -665,9 +709,10 @@
   </div>
 
   <!-- ==================== MODALE: ESERCIZIO DELLA SCHEDA ==================== -->
-  <div id="exercise-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <form class="card space-y-4" onsubmit="event.preventDefault(); saveExercise();">
+  <div id="exercise-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <form class="space-y-4" onsubmit="event.preventDefault(); saveExercise();">
         <h3 id="ex-title" class="text-lg font-bold"></h3>
         <div><label class="label" for="ex-name">Nome</label>
           <input id="ex-name" class="field" list="exercise-suggestions" maxlength="60" autocomplete="off" placeholder="es. Panca" /></div>
@@ -685,9 +730,10 @@
   </div>
 
   <!-- ==================== MODALE: RINOMINA UN ESERCIZIO CON STORICO ==================== -->
-  <div id="rename-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="rename-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">Aggiornare anche lo storico?</h3>
         <p id="rename-text" class="text-sm text-fg-2 leading-relaxed"></p>
         <button class="btn-primary" onclick="finishRename(true)">Sì, aggiorna ovunque</button>
@@ -699,11 +745,12 @@
   </div>
 
   <!-- ==================== MODALE: IMPORTA CSV ==================== -->
-  <div id="import-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="import-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">Importa schede da CSV</h3>
-        <p class="text-xs text-muted">Una riga per esercizio, con le colonne <b>scheda</b>, <b>esercizio</b> e (facoltative) <b>gruppo</b> e <b>note</b>. Puoi esportarlo da Excel o Fogli Google (separatore virgola o punto e virgola). Se esiste già una scheda con lo stesso nome, i suoi esercizi vengono sostituiti.</p>
+        <p class="text-xs text-muted">Colonne: scheda, esercizio, gruppo, note. Una scheda con lo stesso nome viene sostituita.</p>
         <input id="import-file" type="file" accept=".csv,text/csv,text/plain" class="text-xs text-muted" onchange="loadImportFile(this)" />
         <textarea id="import-text" class="field" rows="9" placeholder="Incolla qui il contenuto del CSV" style="font-size: 13px; font-family: ui-monospace, monospace;"></textarea>
         <button class="btn-secondary w-full" onclick="fillImportTemplate()">Inserisci un modello di esempio</button>
@@ -716,9 +763,10 @@
   </div>
 
   <!-- ==================== MODALE: MODIFICA SERIE ==================== -->
-  <div id="set-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="set-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">Modifica serie</h3>
         <p id="set-ex" class="text-sm text-muted"></p>
         <div class="grid grid-cols-2 gap-3">
@@ -728,11 +776,10 @@
             <input id="set-reps" class="field" type="number" min="0" inputmode="numeric" /></div>
           <div><label class="label" for="set-secs">Secondi</label>
             <input id="set-secs" class="field" type="number" min="0" inputmode="numeric" /></div>
-          <div><label class="label" for="set-rir">RIR</label>
+          <div><div class="label-row"><label class="label" for="set-rir">RIR</label><button type="button" class="info" onclick="openInfo('rir')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></div>
             <input id="set-rir" class="field" type="number" min="0" max="10" inputmode="numeric" placeholder="facoltativo" /></div>
         </div>
-        <p class="text-xs text-faint">Per una serie a tempo compila i secondi e lascia vuote le ripetizioni. RIR = ripetizioni che avresti ancora potuto fare (0 = cedimento); lascialo vuoto se non lo usi.</p>
-        <div class="flex gap-2">
+        <div class="flex gap-3">
           <button class="btn-secondary flex-1" onclick="closeModal('set-modal')">Annulla</button>
           <button class="btn-primary" style="flex: 1" onclick="saveSetEdit()">Salva</button>
         </div>
@@ -742,9 +789,10 @@
   </div>
 
   <!-- ==================== MODALE: ESERCIZI DELLA FORZA RISPETTO AL PESO ==================== -->
-  <div id="strength-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="strength-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">Forza rispetto al peso</h3>
         <p class="text-xs text-muted">Scegli fino a 3 esercizi. Con «Automatici» si usano i tre con l'1RM più alto degli ultimi 90 giorni.</p>
         <div id="strength-options"></div>
@@ -758,12 +806,13 @@
   </div>
 
   <!-- ==================== MODALE: ELENCO ESERCIZI E NOTE DELL'ALLENAMENTO IN CORSO ==================== -->
-  <div id="workout-list-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-4">
+  <div id="workout-list-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
         <div class="flex justify-between items-center">
           <h3 class="text-lg font-bold">Esercizi</h3>
-          <button class="link" style="padding:10px 0" onclick="closeModal('workout-list-modal')">Chiudi</button>
+          <button class="link" style="font-size:15px; min-height:44px" onclick="closeModal('workout-list-modal')">Chiudi</button>
         </div>
         <div id="aw-list-items"></div>
         <form class="flex gap-2" onsubmit="event.preventDefault(); useCustomExercise();">
@@ -780,9 +829,10 @@
   </div>
 
   <!-- ==================== MODALE: NOTE DELL'ALLENAMENTO (STORICO) ==================== -->
-  <div id="notes-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="notes-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">Note sull'allenamento</h3>
         <textarea id="notes-text" class="field" rows="5" maxlength="1000" placeholder="Sonno, dolori, sensazioni…"></textarea>
         <div class="flex gap-2">
@@ -794,9 +844,10 @@
   </div>
 
   <!-- ==================== MODALE: ESPORTA DATI ==================== -->
-  <div id="export-modal" class="hidden fixed inset-0 z-50 bg-black/80 overflow-y-auto">
-    <div class="max-w-lg mx-auto p-4" style="padding-top: calc(env(safe-area-inset-top) + 1rem); padding-bottom: 6rem;">
-      <div class="card space-y-3">
+  <div id="export-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
         <h3 class="text-lg font-bold">I tuoi dati</h3>
         <p class="text-xs text-muted">Copia il testo e salvalo dove preferisci (per esempio in Note).</p>
         <textarea id="export-text" class="field" rows="14" readonly style="font-size: 12px; font-family: ui-monospace, monospace;"></textarea>
@@ -807,6 +858,22 @@
       </div>
     </div>
   </div>
+
+  <!-- ==================== MODALE: CONFERME E SPIEGAZIONI ==================== -->
+  <div id="message-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="msg-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
+        <h3 id="msg-title" class="text-lg font-bold"></h3>
+        <p id="msg-text" class="text-sm text-fg-2 leading-relaxed" style="white-space:pre-line"></p>
+        <button type="button" id="msg-ok" style="margin-top:20px" onclick="answerMessage(true)"></button>
+        <button type="button" id="msg-cancel" class="btn-secondary w-full" onclick="answerMessage(false)">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Avvisi, con l'eventuale pulsante «Annulla» -->
+  <div id="toast" class="toast hidden" role="status"></div>
 
   <script>
     // ============================ Stato ============================
@@ -820,7 +887,12 @@
     let lastSessions = {};      // sessione precedente, per esercizio
     let addedExercises = [];    // aggiunti durante l'allenamento e ancora senza serie
     let draftsWorkoutId = null; // allenamento a cui si riferiscono i tre dati qui sopra
-    let savingSet = false;
+    let activeKnown = false;    // activeData arriva dal server o dalla copia sul telefono (non è il valore iniziale)
+    let activeVersion = 0;      // cambia a ogni modifica fatta qui: una risposta partita prima non la cancella
+    let pendingSets = [];       // serie già a schermo ma non ancora confermate dal server
+    let setQueue = Promise.resolve();
+    let failedSaves = 0;
+    let lastSaveAt = 0;
     let homeData = null;        // schede, scheda in programma e allenamenti per la schermata iniziale
     let homeChoice = null;      // scheda scelta al posto di quella in programma (0 = libero)
     let homeMonth = null;       // mese aperto nel calendario ("AAAA-MM"); null = settimana
@@ -867,6 +939,15 @@
 
     const $ = (id) => document.getElementById(id);
 
+    const skeleton = (height) => `<div class="skel" style="height:${height}px"></div>`;
+    // kind: in-fade (cambio di sezione) | in-next (si entra) | in-back (si torna)
+    function playIn(el, kind) {
+      el.classList.remove("in-fade", "in-next", "in-back");
+      void el.offsetWidth;
+      el.classList.add(kind);
+    }
+    document.addEventListener("animationend", (e) => { if (e.target.classList) e.target.classList.remove("in-fade", "in-next", "in-back"); });
+
     // Escape dei testi inseriti nell'HTML via innerHTML (nomi di schede ed esercizi sono scritti dall'utente)
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -875,15 +956,158 @@
     }
 
     // ============================ Notifiche ============================
+    // action = { label, run }: aggiunge un pulsante all'avviso
     let toastTimer = null;
-    function toast(message, kind = "error") {
+    function toast(message, kind = "error", action = null) {
       const el = $("toast");
-      el.textContent = message;
-      el.style.top = "calc(env(safe-area-inset-top) + 1rem)";
-      el.className = "fixed inset-x-4 z-[100] mx-auto max-w-md rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg text-white "
-        + (kind === "ok" ? "bg-emerald-600" : "bg-red-600");
+      el.className = "toast" + (kind === "error" ? " toast-error" : "");
+      el.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
+      if (action) {
+        const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+        button.onclick = () => { hideToast(); action.run(); };
+        el.append(button);
+      }
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+      toastTimer = setTimeout(hideToast, action ? UNDO_MS : kind === "error" ? 4500 : 2500);
+    }
+    function hideToast() { clearTimeout(toastTimer); $("toast").classList.add("hidden"); }
+
+    // ============================ Finestre dal basso ============================
+    // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
+    const SHEETS_FREE_TO_CLOSE = ["workout-list-modal", "export-modal", "message-modal"];
+    const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
+      .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
+    const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
+
+    function openSheet(id) {
+      const el = $(id);
+      clearTimeout(el.closeTimer);
+      el.classList.remove("hidden", "closing");
+      el.querySelector(".sheet-box").style.transform = "";
+      el.querySelector(".sheet-box").scrollTop = 0;
+      el.startValues = sheetValues(el);
+      document.body.classList.add("sheet-open");
+    }
+    function closeModal(id) {
+      const el = $(id);
+      if (el.classList.contains("hidden") || el.classList.contains("closing")) return;
+      if (el.contains(document.activeElement)) document.activeElement.blur();
+      el.querySelector(".sheet-box").style.transform = "";
+      el.classList.add("closing");
+      el.closeTimer = setTimeout(() => { el.classList.add("hidden"); el.classList.remove("closing"); }, 180);
+      document.body.classList.toggle("sheet-open", openSheets().length > 0);
+      if (id === "message-modal") answerMessage(false);
+    }
+    function dismissSheet(el) {
+      if (!SHEETS_FREE_TO_CLOSE.includes(el.id) && sheetValues(el) !== el.startValues) return false;
+      closeModal(el.id);
+      return true;
+    }
+
+    // Conferme (Promise con true o false) e spiegazioni dietro l'icona «i»
+    let messageAnswer = null;
+    function showMessage(title, text, ok, { danger = false, cancel = "Annulla" } = {}) {
+      $("msg-title").textContent = title;
+      $("msg-text").textContent = text;
+      $("msg-text").classList.toggle("hidden", !text);
+      $("msg-ok").textContent = ok;
+      $("msg-ok").className = danger ? "btn-danger" : "btn-primary";
+      $("msg-cancel").textContent = cancel;
+      $("msg-cancel").classList.toggle("hidden", !cancel);
+      openSheet("message-modal");
+      return new Promise(resolve => { messageAnswer = resolve; });
+    }
+    function answerMessage(value) {
+      const resolve = messageAnswer;
+      messageAnswer = null;
+      closeModal("message-modal");
+      if (resolve) resolve(value);
+    }
+    const INFO = {
+      schede: () => ["Per scheda", "La linea è il volume di ogni seduta. «In crescita» conta gli esercizi migliorati negli ultimi 30 giorni."],
+      valori: () => ["Come si leggono i valori", `Dati ${periodText(progressDays)}. Il valore è il migliore delle ultime 3 volte. La variazione lo confronta con le prime 3 del periodo, contando tutte le schede.`],
+      crescita: () => ["Dove sei cresciuto", "Il valore migliore del mese, confrontato con quello del mese prima. Per gli esercizi con i pesi è l'1RM stimato, cioè il peso che potresti sollevare una volta sola."],
+      peso: () => ["Peso corporeo", "Il primo numero è la media degli ultimi 7 giorni, che non risente delle oscillazioni di ogni giorno. Anche la variazione è calcolata sulla media."],
+      rir: () => ["RIR", "Sono le ripetizioni che avresti ancora potuto fare: 0 vuol dire cedimento. È facoltativo.\n\nPer una serie a tempo compila i secondi e lascia vuote le ripetizioni."],
+      forza: () => {
+        const { weight, custom } = personalData.relative;
+        return ["Forza rispetto al peso", "È l'1RM stimato diviso il tuo peso."
+          + (weight ? ` Peso usato: ${fmtNum(weight.kg)} kg, la media dei 7 giorni fino al ${fmtDateIt(weight.date)}.` : "")
+          + (custom ? "\n\nEsercizi scelti da te." : "\n\nEsercizi scelti in automatico: i tre con l'1RM più alto degli ultimi 90 giorni.")];
+      }
+    };
+    function openInfo(key) { const [title, text] = INFO[key](); showMessage(title, text, "Ho capito", { cancel: "" }); }
+
+    // ============================ Eliminare con «Annulla» ============================
+    // La cosa eliminata sparisce subito; il server la cancella dopo qualche secondo, o prima se l'app fa un'altra
+    // richiesta o va in secondo piano. Così l'ordine delle operazioni resta sempre quello dei tocchi.
+    const UNDO_MS = 5000;
+    let waitingDelete = null, deleteRunning = Promise.resolve();
+    const hiddenItems = new Set();   // eliminati qui ma forse ancora presenti nelle risposte del server
+
+    // key: identifica l'elemento; remove/restore: cosa cambia a schermo; path: indirizzo da cancellare; after: dopo la cancellazione
+    function deleteWithUndo({ key, message, remove, restore, path, after }) {
+      flushDelete();
+      hiddenItems.add(key);
+      remove();
+      const item = waitingDelete = { key, path, after, restore };
+      item.timer = setTimeout(() => flushDelete(), UNDO_MS);
+      toast(message, "undo", { label: "Annulla", run: () => {
+        if (waitingDelete !== item) return;
+        clearTimeout(item.timer);
+        waitingDelete = null;
+        hiddenItems.delete(key);
+        restore();
+      } });
+    }
+    function flushDelete(options = {}) {
+      const item = waitingDelete;
+      if (!item) return deleteRunning;
+      waitingDelete = null;
+      clearTimeout(item.timer);
+      hideToast();
+      deleteRunning = api(item.path, { method: "DELETE", ...options, flush: false }).then(() => true, e => {
+        if (e.status === 404) return true;   // già eliminato
+        hiddenItems.delete(item.key);
+        item.restore();
+        if (!e.silent) toast(`Non eliminato. ${e.message}`);
+        return false;
+      });
+      deleteRunning.then(done => {
+        if (!done) return;
+        hiddenItems.delete(item.key);
+        if (item.after) item.after();
+      });
+      return deleteRunning;
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushDelete({ keepalive: true }); });
+    window.addEventListener("pagehide", () => flushDelete({ keepalive: true }));
+
+    // ============================ Copia dei dati sul telefono ============================
+    // Le ultime risposte restano in localStorage: aprendo l'app si vedono subito, poi arrivano quelle nuove.
+    // Ogni modifica le azzera (tranne profilo e allenamento in corso) e uscendo dall'account si cancellano tutte.
+    const CACHED = ["/api/auth/me", "/api/home", "/api/workout/active", "/api/routines", "/api/history",
+      "/api/analytics/compare", "/api/progress/routines", "/api/progress/personal", "/api/body-weight"];
+    const CACHE_PREFIX = "gym_cache:";
+    function cacheEntry(path) {
+      try { return JSON.parse(localStorage.getItem(CACHE_PREFIX + path)); } catch (e) { return null; }
+    }
+    const cacheGet = (path) => { const entry = cacheEntry(path); return entry ? entry.data : null; };
+    function cacheSet(path, data) {
+      try { localStorage.setItem(CACHE_PREFIX + path, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* spazio finito: si va avanti senza */ }
+    }
+    function cacheClear(keep = []) {
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX) && !keep.includes(k.slice(CACHE_PREFIX.length)))
+          .forEach(k => localStorage.removeItem(k));
+      } catch (e) { /* niente da fare */ }
+    }
+    // Disegna subito con i dati salvati, poi di nuovo solo se quelli del server sono diversi
+    async function showFresh(paths, render) {
+      const saved = paths.map(cacheGet), ready = saved.every(d => d !== null);
+      if (ready) render(...saved);
+      const fresh = await Promise.all(paths.map(p => api(p)));
+      if (!ready || JSON.stringify(saved) !== JSON.stringify(fresh)) render(...fresh);
     }
 
     // ============================ Client HTTP ============================
@@ -897,7 +1121,9 @@
       return "Qualcosa è andato storto, riprova.";
     }
 
-    async function api(path, options = {}, auth = true) {
+    async function api(path, { flush = true, ...options } = {}, auth = true) {
+      if (flush) await flushDelete();   // prima l'eliminazione in attesa, poi questa richiesta
+      const usedToken = token, isRead = !options.method;
       const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
       if (auth && token) headers["Authorization"] = "Bearer " + token;
       let res;
@@ -916,7 +1142,12 @@
         const body = await res.json().catch(() => ({}));
         throw new ApiError(formatDetail(body.detail), res.status);
       }
-      return res.json();
+      const data = await res.json();
+      if (auth && usedToken === token) {
+        if (isRead) { if (CACHED.includes(path.split("?")[0])) cacheSet(path, data); }
+        else if (!path.startsWith("/api/auth/")) cacheClear(["/api/auth/me", "/api/workout/active"]);
+      }
+      return data;
     }
 
     const post = (path, data, auth = true) => api(path, { method: "POST", body: JSON.stringify(data ?? {}) }, auth);
@@ -931,8 +1162,10 @@
 
     // ============================ Sessione ============================
     function setSession(newToken, user) {
+      cacheClear();
       token = newToken;
       me = user;
+      cacheSet("/api/auth/me", user);
       localStorage.setItem("gym_token", token);
       localStorage.removeItem("gym_api_key"); // PIN della versione a utente singolo
     }
@@ -940,13 +1173,19 @@
     function clearSession() {
       token = "";
       me = null;
+      cacheClear();
       localStorage.removeItem("gym_token");
     }
 
     function resetState() {
       routines = [];
-      activeData = { active: false };
+      activeData = { active: false }; activeKnown = false; pendingSets = [];
+      if (waitingDelete) { clearTimeout(waitingDelete.timer); waitingDelete = null; hideToast(); }
+      hiddenItems.clear();
       selectedExercise = "";
+      // I dati di chi esce non devono restare a schermo per chi entra dopo
+      ["home-calendar", "home-others", "routines-list", "routine-cards", "routine-cards-free", "build-legend", "ps-tiles", "bw-list", "bw-summary", "history-filters"].forEach(id => { $(id).innerHTML = ""; });
+      [["home-card", 210], ["history-list", 340], ["build-chart", 300]].forEach(([id, height]) => { $(id).innerHTML = skeleton(height); });
       progressRoutineId = null;
       progressRows = [];
       exerciseData = null;
@@ -1038,7 +1277,7 @@
       $("offline-view").classList.add("hidden");
       readHashLinks();
 
-      try { appConfig = await api("/api/public-config", {}, false); } catch (e) { /* si usano i valori predefiniti */ }
+      const config = api("/api/public-config", {}, false).then(c => { appConfig = c; }).catch(() => { /* si usano i valori predefiniti */ });
 
       if (pendingVerifyToken) {
         const t = pendingVerifyToken;
@@ -1049,8 +1288,17 @@
         } catch (e) { toast(e.message); }
       }
 
-      if (pendingResetToken) { showAuth("reset"); return; }
-      if (!token) { showAuth("login"); return; }
+      if (pendingResetToken) { await config; showAuth("reset"); return; }
+      if (!token) { await config; showAuth("login"); return; }
+
+      // Se c'è una copia dei dati l'app si apre subito, anche senza rete; il profilo si controlla intanto
+      me = cacheGet("/api/auth/me");
+      if (me) {
+        enterApp();
+        try { me = await api("/api/auth/me"); renderHomeHeader(); if (currentTab !== "account") renderAccount(); }
+        catch (e) { /* 401: api() ha già mostrato l'accesso; senza rete si resta sui dati salvati */ }
+        return;
+      }
 
       try {
         me = await api("/api/auth/me");
@@ -1105,11 +1353,31 @@
     }
 
     // ============================ Tab Workout ============================
+    // Prende per buono lo stato del server, senza perdere ciò che è stato fatto qui nel frattempo
+    function adoptActive(data, savedAt = null) {
+      const at = savedAt || Date.now();   // da quando valgono i secondi trascorsi scritti nei dati
+      if (!savedAt) cacheSet("/api/workout/active", data);
+      activeKnown = true;
+      activeData = data.active
+        ? { ...data, at, sets: [...data.sets.filter(s => !hiddenItems.has(`set:${s.id}`)), ...pendingSets.filter(s => s.workout === data.id)] }
+        : data;
+    }
     async function refreshActiveWorkout() {
-      const [routineList, active] = await Promise.all([api("/api/routines"), api("/api/workout/active")]);
-      routines = routineList;
-      activeData = active;
-      renderWorkoutTab();
+      const version = activeVersion, known = activeKnown;
+      const data = await api("/api/workout/active");
+      if (version !== activeVersion) return;
+      const relevant = ({ active, id, split, notes, routine, sets }) => JSON.stringify([active, id, split, notes, routine, sets]);
+      const before = relevant(activeData);
+      adoptActive(data);
+      if (!known || before !== relevant(activeData)) renderWorkoutTab();
+    }
+    async function openWorkoutTab() {
+      if (!activeKnown) {
+        const saved = cacheEntry("/api/workout/active");
+        if (saved) adoptActive(saved.data, saved.at);
+      }
+      if (activeKnown) renderWorkoutTab();
+      await refreshActiveWorkout();
     }
 
     function routineExerciseNames() {
@@ -1141,23 +1409,26 @@
       homeData.workouts.forEach(w => { const day = localDay(w.start); (map[day] = map[day] || []).push(w); });
       return map;
     }
+    const shortDuration = (seconds) => fmtDuration(seconds).replace(/( h \d+) min/, "$1");   // «10 h 05»
+    const dateBrief = (iso) => iso.startsWith(`${new Date().getFullYear()}-`) ? fmtDateShort(iso) : fmtDateIt(iso);   // l'anno solo se non è questo
     const workoutDetails = (w) => [w.minutes === null ? "" : fmtDuration(w.minutes * 60), plural(w.sets, "serie", "serie"),
       w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : ""].filter(Boolean).join(", ");
 
     const loadHome = guard(async () => {
       renderHomeHeader();
       if (homeData) renderHome();              // subito i dati che ci sono già, poi quelli aggiornati
-      const data = await api("/api/home");
-      if (activeData.active) return;
-      homeData = data;
-      renderHome();
+      await showFresh(["/api/home"], data => {
+        if (activeData.active) return;
+        homeData = data;
+        renderHome();
+      });
     });
 
     function renderHomeHeader() {
-      const now = new Date(), hour = now.getHours();
+      const hour = new Date().getHours();
       const hello = hour >= 5 && hour < 13 ? "Buongiorno" : hour >= 13 && hour < 18 ? "Buon pomeriggio" : "Buonasera";
-      $("home-date").textContent = capital(now.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }));
       $("home-hello").textContent = me && me.display_name ? `${hello}, ${me.display_name}` : hello;
+      $("home-month").textContent = homeMonth ? "Chiudi" : "Mese";
     }
 
     function renderHome() {
@@ -1169,10 +1440,8 @@
 
     function weekHtml(days) {
       const today = new Date(), monday = addDays(today, -((today.getDay() + 6) % 7)), todayIso = isoDay(today);
-      let inWeek = 0;
       const cells = WEEKDAYS.map((label, i) => {
         const date = addDays(monday, i), iso = isoDay(date), done = days[iso];
-        if (done) inWeek += done.length;
         const last = done && done[done.length - 1], isToday = iso === todayIso;
         return `<span class="block text-center min-w-0">
           <span class="block text-xs text-muted">${label}</span>
@@ -1180,13 +1449,7 @@
           <span class="block text-xs font-semibold truncate ${last ? "text-fg-2" : "text-accent"}" style="height:16px">${last ? esc(last.name) : isToday ? "oggi" : ""}</span>
         </span>`;
       }).join("");
-      const month = todayIso.slice(0, 7);
-      const inMonth = Object.keys(days).filter(d => d.startsWith(month)).reduce((sum, d) => sum + days[d].length, 0);
-      return `<button type="button" onclick="openMonth()" class="block w-full" aria-label="Apri il calendario del mese"><span class="home-grid">${cells}</span></button>
-        <div class="flex justify-between items-center gap-3" style="margin-top:6px">
-          <span class="text-xs text-muted">${plural(inWeek, "allenamento", "allenamenti")} questa settimana, ${fmtNum(inMonth)} nel mese</span>
-          <button type="button" class="link shrink-0" style="padding:8px 0" onclick="openMonth()">Mese</button>
-        </div>`;
+      return `<button type="button" onclick="toggleMonth()" class="block w-full" aria-label="Apri il calendario del mese"><span class="home-grid">${cells}</span></button>`;
     }
 
     function monthHtml(days) {
@@ -1205,7 +1468,7 @@
       const legend = homeData.routines.filter(r => used.has(r.id)).map(r => [routineColor(r.id), r.name]);
       if ([...used].some(id => !homeData.routines.some(r => r.id === id))) legend.push([FREE_COLOR, "Senza scheda"]);
 
-      let detail = `${plural(total, "allenamento", "allenamenti")} nel mese.${total ? " Tocca un giorno per i dettagli." : ""}`;
+      let detail = plural(total, "allenamento", "allenamenti");
       if (homeDay) {
         const done = days[homeDay], date = fmtDateIt(homeDay);
         detail = done ? done.map(w => `<b>${esc(w.name)}</b>, ${esc(date)}: ${esc(workoutDetails(w))}`).join("<br>") : `${esc(date)}: nessun allenamento.`;
@@ -1221,12 +1484,16 @@
         <div class="home-grid text-center">${WEEKDAYS.map(d => `<span class="text-xs text-muted">${d}</span>`).join("")}${cells.join("")}</div>
         ${legend.length ? `<div class="flex flex-wrap justify-center text-xs text-fg-3" style="gap:6px 14px">${legend.map(([color, name]) =>
           `<span class="flex items-center gap-2 min-w-0"><span class="shrink-0" style="width:10px; height:10px; border-radius:5px; background:${color}"></span><span class="truncate">${esc(name)}</span></span>`).join("")}</div>` : ""}
-        <p class="text-sm text-fg-2 leading-relaxed">${detail}</p>
-        <button type="button" class="link w-full" style="padding:8px 0" onclick="closeMonth()">Torna alla settimana</button>
+        <p class="text-sm text-fg-2 text-center leading-relaxed">${detail}</p>
       </div>`;
     }
-    function openMonth() { homeMonth = isoDay(new Date()).slice(0, 7); homeDay = null; renderHome(); }
-    function closeMonth() { homeMonth = null; homeDay = null; renderHome(); }
+    function toggleMonth() {
+      if (!homeData) return;
+      homeMonth = homeMonth ? null : isoDay(new Date()).slice(0, 7);
+      homeDay = null;
+      renderHome();
+      playIn($("home-calendar"), "in-fade");
+    }
     function moveMonth(delta) {
       const [year, month] = homeMonth.split("-").map(Number);
       homeMonth = isoDay(new Date(year, month - 1 + delta, 1)).slice(0, 7);
@@ -1257,33 +1524,26 @@
             <h3 class="text-xl font-bold text-fg">Oggi hai fatto ${esc(done.map(w => w.name).join(" e "))}</h3>
             <p class="text-sm text-muted mt-1">${done.map(w => esc(workoutDetails(w))).join("<br>")}</p>
           </div>`
-          + (planned ? `<p class="text-sm text-fg-2">La prossima è <b>${esc(planned.name)}</b>.</p>${start(planned.id, planned.name, true)}` : "");
+          + (planned ? start(planned.id, planned.name, true) : "");
       } else if (chosen) {
         const isPlanned = planned && chosen.id === planned.id;
-        const why = !isPlanned ? (planned ? `In programma c'era ${planned.name}.` : "")
-          : next.after && next.after !== chosen.name ? `Dopo ${next.after}, nell'ordine delle tue schede.` : "";
-        const info = [plural(chosen.exercises.length, "esercizio", "esercizi"), chosen.minutes ? `circa ${fmtDuration(chosen.minutes * 60)}` : "",
-          chosen.last_start ? `ultima volta ${daysAgoText(chosen.last_start)}` : "mai fatta"].filter(Boolean).join(", ");
+        const info = routineMeta(chosen);
         html = `<div>
             <h3 class="text-xl font-bold text-fg" style="overflow-wrap:anywhere">${isPlanned ? "Oggi tocca a" : "Oggi fai"} ${esc(chosen.name)}</h3>
-            <p class="text-xs text-muted leading-relaxed mt-1">${why ? esc(why) + "<br>" : ""}${esc(capital(info))}</p>
+            <p class="text-sm text-muted mt-1">${esc(capital(info))}</p>
           </div>
           <div class="space-y-2">${chosen.exercises.map(e => `<div class="flex justify-between items-center gap-3 text-sm">
             <span class="text-fg min-w-0 truncate">${esc(e.name)}</span><span class="text-muted tabular-nums shrink-0">${e.last ? esc(formatSet(e.last)) : "–"}</span></div>`).join("")}</div>
           ${start(chosen.id, chosen.name)}`;
       } else {
-        html = `<div>
-            <h3 class="text-xl font-bold text-fg">Allenamento libero</h3>
-            <p class="text-sm text-muted mt-1">Senza scheda: aggiungi gli esercizi mentre ti alleni.</p>
-          </div>${start(0, "allenamento libero")}`;
+        html = `<h3 class="text-xl font-bold text-fg">Allenamento libero</h3>${start(0, "allenamento libero")}`;
       }
       $("home-card").innerHTML = html;
 
       const current = showDone ? undefined : chosen ? chosen.id : 0;
       const chips = [...list.map(r => ({ id: r.id, name: r.name, color: routineColor(r.id) })), { id: 0, name: "Libero", color: FREE_COLOR }]
         .filter(c => c.id !== current);
-      $("home-others").innerHTML = !chips.length ? "" : `<p class="text-xs text-muted" style="margin-bottom:8px">${showDone ? "Vuoi allenarti ancora?" : "Oppure scegli tu"}</p>
-        <div class="flex flex-wrap gap-2">${chips.map(c => `<button type="button" onclick="chooseRoutine(${c.id})" class="btn-secondary flex items-center gap-2 min-w-0" style="min-height:44px; max-width:100%">
+      $("home-others").innerHTML = !chips.length ? "" : `<div class="flex flex-wrap gap-2">${chips.map(c => `<button type="button" onclick="chooseRoutine(${c.id})" class="btn-secondary flex items-center gap-2 min-w-0" style="min-height:44px; max-width:100%">
           <span class="shrink-0" style="width:9px; height:9px; border-radius:5px; background:${c.color}"></span><span class="truncate">${esc(c.name)}</span></button>`).join("")}</div>`;
     }
 
@@ -1316,19 +1576,16 @@
       const isTimed = (s) => s.duration !== null && s.duration !== undefined;
       const timed = draft.timed ?? (lastToday ? isTimed(lastToday) : model ? isTimed(model) : false);
 
-      let weight = "", hint = "", auto = false;
+      let weight = "";
       if (draft.weight !== undefined) weight = draft.weight;
       else if (lastToday) weight = kgText(lastToday.weight);
       else if (last) weight = kgText(Math.max(...last.sets.map(s => s.weight)));
 
-      if (lastToday && parseKg(weight) === lastToday.weight) hint = "come la serie precedente";
-      else if (draft.weight !== undefined) hint = "modificato da te";
-      else if (last === null) hint = "prima volta: tocca il numero per scrivere il peso";
-      else if (last) { auto = true; hint = parseKg(weight) > 0 ? `il più alto del ${fmtDateShort(last.date)}` : "a corpo libero"; }
+      const hint = last === null && !lastToday && draft.weight === undefined ? "prima volta: tocca il numero per scrivere il peso" : "";
 
       const suggested = model ? (timed ? model.duration : model.reps) : null;
       return {
-        key, draft, today, last, same, timed, weight, hint, auto,
+        key, draft, today, last, same, timed, weight, hint,
         reps: draft.reps ?? (suggested ? String(suggested) : ""),
         rir: draft.rir ?? null
       };
@@ -1369,7 +1626,7 @@
       noView.classList.add("hidden");
       actView.classList.remove("hidden");
       $("active-split-badge").textContent = activeData.split;
-      startTimer(activeData.elapsed_seconds);
+      startTimer(activeData.elapsed_seconds + (Date.now() - activeData.at) / 1000);
       const notesBox = $("workout-notes");
       if (document.activeElement !== notesBox) notesBox.value = activeData.notes || "";
 
@@ -1385,7 +1642,7 @@
       if (!names.length) return;
       if (!names.some(n => exKey(n) === exKey(selectedExercise))) {
         // Riaprendo l'app si torna all'esercizio dell'ultima serie registrata
-        const sets = activeData.sets, latest = sets.reduce((a, b) => (!a || b.id > a.id ? b : a), null);
+        const sets = activeData.sets.filter(s => !s.pending), latest = sets.reduce((a, b) => (!a || b.id > a.id ? b : a), null);
         selectExercise(latest ? latest.exercise : names[0]);
       } else renderExercise();
     }
@@ -1402,10 +1659,9 @@
       $("aw-name").textContent = names[index];
       $("aw-note").textContent = inRoutine ? inRoutine.note : "Fuori scheda";
       $("aw-note").classList.toggle("hidden", inRoutine ? !inRoutine.note : !activeData.routine);
-      $("aw-last").textContent = s.last ? `${fmtDateShort(s.last.date)}: ${compactSets(s.last.sets)}` : s.last === null ? "Mai fatto prima" : "";
 
       $("aw-set-number").textContent = `Serie ${s.today.length + 1}`;
-      $("aw-set-last").textContent = s.same ? `l'altra volta ${formatSet(s.same)}` : s.last ? "una in più dell'altra volta" : "";
+      $("aw-set-last").textContent = s.same ? `prima ${formatSet(s.same)}` : "";
 
       // Il valore si riscrive solo se cambia: così il cursore non salta mentre l'utente scrive
       const setValue = (id, value) => { if ($(id).value !== value) $(id).value = value; };
@@ -1418,7 +1674,7 @@
         $(id).setAttribute("aria-label", `${verb} ${step} kg`);
       });
       $("aw-hint").textContent = s.hint;
-      $("aw-hint").style.color = s.auto ? "var(--warn)" : "var(--muted)";
+      $("aw-hint").classList.toggle("hidden", !s.hint);
       $("aw-unit").textContent = s.timed ? "secondi ⇄" : "ripetizioni ⇄";
       $("aw-unit").setAttribute("aria-label", s.timed ? "Secondi: passa a ripetizioni" : "Ripetizioni: passa a secondi");
       $("aw-rir").innerHTML = [0, 1, 2, 3, 4].map(v =>
@@ -1427,8 +1683,9 @@
 
       $("aw-done").classList.toggle("hidden", !s.today.length);
       $("aw-sets").innerHTML = s.today.map(set => {
+        if (set.pending) return `<button type="button" disabled class="btn-secondary tabular-nums set-pending" style="min-height:44px">${esc(formatSet(set))}</button>`;
         setIndex[set.id] = set;
-        return `<button type="button" onclick="openSetEditor(${Number(set.id)})" class="btn-secondary tabular-nums" style="min-height:42px">${esc(formatSet(set))}</button>`;
+        return `<button type="button" onclick="openSetEditor(${Number(set.id)})" class="btn-secondary tabular-nums" style="min-height:44px">${esc(formatSet(set))}</button>`;
       }).join("");
 
       const go = (id, name, html) => { $(id).innerHTML = name ? html(esc(name)) : ""; $(id).disabled = !name; };
@@ -1462,6 +1719,7 @@
       if (!delta || index < 0 || index >= names.length) return;
       if (document.activeElement) document.activeElement.blur();
       selectExercise(names[index]);
+      playIn($("aw-exercise"), delta > 0 ? "in-next" : "in-back");
       window.scrollTo(0, 0);
     }
 
@@ -1470,16 +1728,17 @@
       $("aw-list-items").innerHTML = workoutExercises().map((name, i) => {
         const sets = todaySets(name);
         const inRoutine = (activeData.routine && activeData.routine.exercises || []).find(e => exKey(e.name) === exKey(name));
+        const detail = sets.length ? compactSets(sets) : (inRoutine && inRoutine.note) || "";
         return `
-          <button type="button" onclick="pickFromList(${i})" class="w-full text-left border-b border-soft" style="padding:12px 0">
+          <button type="button" onclick="pickFromList(${i})" class="w-full text-left border-b border-soft" style="padding:10px 0; min-height:52px">
             <span class="block text-base text-fg ${exKey(name) === exKey(selectedExercise) ? "font-bold" : "font-medium"}">${esc(name)}</span>
-            <span class="block text-xs mt-1 ${sets.length ? "text-accent font-semibold" : "text-muted"}">${esc(sets.length ? compactSets(sets) : (inRoutine && inRoutine.note) || "Da fare")}</span>
+            ${detail ? `<span class="block text-xs mt-1 ${sets.length ? "text-accent font-semibold" : "text-muted"}">${esc(detail)}</span>` : ""}
           </button>`;
       }).join("");
     }
     function openWorkoutList() {
       renderWorkoutList();
-      $("workout-list-modal").classList.remove("hidden");
+      openSheet("workout-list-modal");
     }
     function pickFromList(i) {
       closeModal("workout-list-modal");
@@ -1508,48 +1767,94 @@
     });
 
     const startWorkout = guard(async (routineId) => {
-      await post("/api/workout/start", { routine_id: routineId });
+      const { workout } = await post("/api/workout/start", { routine_id: routineId });
       homeChoice = null; homeMonth = null; homeDay = null;
       selectedExercise = "";
-      await refreshActiveWorkout();
+      activeVersion++;
+      adoptActive(workout);
+      renderWorkoutTab();
+      playIn($("active-workout-view"), "in-next");
       window.scrollTo(0, 0);
     });
 
+    // La serie compare subito; il server la riceve intanto, una alla volta e nell'ordine giusto.
+    // Se non arriva, sparisce e i valori tornano nei campi.
     const saveSet = guard(async () => {
-      if (savingSet) return;   // doppio tocco: la serie non va salvata due volte
-      const s = exerciseState(), name = selectedExercise;
+      const s = exerciseState(), name = selectedExercise, workoutId = activeData.id;
       const weightText = s.weight.trim().replace(",", ".");
       if (weightText && !/^\d*\.?\d+$|^\d+\.$/.test(weightText)) return toast("Il peso non è valido.");
       if (!/^\d+$/.test(s.reps.trim()) || Number(s.reps) < 1) return toast(s.timed ? "Inserisci i secondi." : "Inserisci le ripetizioni.");
+      if (Date.now() - lastSaveAt < 600) return;   // doppio tocco: la serie non va salvata due volte
+      lastSaveAt = Date.now();
       const amount = Number(s.reps);
-      savingSet = true;
-      $("aw-save").disabled = true;
-      try {
-        await post("/api/workout/sets", { exercise: name, sets: [{
-          weight: parseKg(weightText), reps: s.timed ? 0 : amount, duration: s.timed ? amount : null, rir: s.rir
-        }] });
-        drafts[s.key] = {};    // da qui il peso segue l'ultima serie salvata
-        if (document.activeElement) document.activeElement.blur();
-        await refreshActiveWorkout();
-      } finally {
-        savingSet = false;
-        $("aw-save").disabled = false;
-      }
+      const values = { weight: parseKg(weightText), reps: s.timed ? 0 : amount, duration: s.timed ? amount : null, rir: s.rir };
+      const temp = { ...values, id: `attesa-${lastSaveAt}`, exercise: name, workout: workoutId, pending: true };
+      const typed = { weight: s.weight, reps: s.reps, rir: s.rir, timed: s.timed };
+
+      pendingSets.push(temp);
+      activeData.sets.push(temp);
+      activeVersion++;
+      drafts[s.key] = {};    // da qui il peso segue l'ultima serie salvata
+      if (document.activeElement) document.activeElement.blur();
+      renderWorkoutTab();
+
+      setQueue = setQueue.then(async () => {
+        try {
+          const { workout } = await post("/api/workout/sets", { exercise: name, sets: [values] });
+          pendingSets = pendingSets.filter(p => p !== temp);
+          activeVersion++;
+          if (activeData.id === workout.id) { adoptActive(workout); renderWorkoutTab(); }
+        } catch (e) {
+          failedSaves++;
+          lastSaveAt = 0;   // si può riprovare subito
+          pendingSets = pendingSets.filter(p => p !== temp);
+          activeVersion++;
+          if (activeData.id === workoutId) {
+            activeData.sets = activeData.sets.filter(p => p !== temp);
+            if (!Object.keys(drafts[s.key] || {}).length) drafts[s.key] = typed;
+            renderWorkoutTab();
+          }
+          if (!e.silent) toast(`${name}: serie non salvata. ${e.message}`);
+        }
+      });
     });
 
+    function removeActiveSet(set) {
+      const workoutId = activeData.id, index = activeData.sets.findIndex(s => s.id === set.id);
+      deleteWithUndo({
+        key: `set:${set.id}`, message: `${formatSet(set)} eliminata`, path: `/api/sets/${set.id}`,
+        remove() { activeData.sets = activeData.sets.filter(s => s.id !== set.id); activeVersion++; renderWorkoutTab(); },
+        restore() {
+          if (activeData.id !== workoutId || activeData.sets.some(s => s.id === set.id)) return;
+          activeData.sets.splice(index, 0, set);
+          activeVersion++;
+          renderWorkoutTab();
+        },
+        after() { if (activeData.id === workoutId) refreshActiveWorkout().catch(() => {}); }
+      });
+    }
+
     const undoLastSet = guard(async () => {
-      const sets = todaySets(selectedExercise), last = sets[sets.length - 1];
-      if (!last || !confirm(`Eliminare la serie ${formatSet(last)}?`)) return;
-      await api(`/api/sets/${last.id}`, { method: "DELETE" });
-      await refreshActiveWorkout();
+      const name = selectedExercise;
+      if (pendingSets.length) await setQueue;   // finché il server non la conferma, la serie non si può eliminare
+      const sets = todaySets(name), last = sets[sets.length - 1];
+      if (last && !last.pending) removeActiveSet(last);
     });
 
     const endWorkout = guard(async () => {
-      if (!confirm("Concludere la sessione di allenamento?")) return;
+      if (!await showMessage("Terminare l'allenamento?", "", "Termina", { cancel: "Continua ad allenarti" })) return;
+      const failures = failedSaves;
+      await setQueue;
+      if (failures !== failedSaves) return;   // una serie non è arrivata: l'avviso è già a schermo
       await post("/api/workout/end");
+      activeVersion++;
+      adoptActive({ active: false });
       selectedExercise = "";
-      await refreshActiveWorkout();
-      toast("Allenamento concluso. Ottimo lavoro!", "ok");
+      homeData = null;
+      $("home-card").innerHTML = skeleton(120);
+      renderWorkoutTab();
+      playIn($("no-workout-view"), "in-back");
+      window.scrollTo(0, 0);
     });
 
     // ============================ Tab Storico ============================
@@ -1557,11 +1862,12 @@
     // l'elenco dov'era. L'elenco arriva intero ma senza le serie: qui se ne disegna un po' alla volta.
     const HISTORY_STEP = 20;
 
-    function showHistoryPage(page) {   // main | workout | month
+    function showHistoryPage(page, motion) {   // main | workout | month
       ["main", "workout", "month"].forEach(p => $(`history-${p}`).classList.toggle("hidden", p !== page));
+      if (motion) playIn($(`history-${page}`), motion);
     }
     function backToHistory() {
-      showHistoryPage("main");
+      showHistoryPage("main", "in-back");
       window.scrollTo(0, historyScroll);
     }
     const historyColor = (id) => routineColor(id, historyData.routines);
@@ -1571,20 +1877,20 @@
       const name = new Date(y, m - 1, 1).toLocaleDateString("it-IT", { month: "long" });
       return withYear || y !== new Date().getFullYear() ? `${name} ${y}` : name;
     };
-    const shortDuration = (seconds) => fmtDuration(seconds).replace(/( h \d+) min/, "$1");   // «10 h 05»
-    function percentHtml(change, suffix = "") {
+    function percentHtml(change) {
       if (change === null) return "";
-      if (change === 0) return `<span class="text-muted">${suffix ? "volume uguale" : "uguale"}</span>`;
-      return `<span class="${change > 0 ? "text-good" : "text-warn"} font-semibold">${change > 0 ? "+" : "−"}${fmtNum(Math.abs(change))}%${suffix}</span>`;
+      if (change === 0) return `<span class="text-muted">uguale</span>`;
+      return `<span class="${change > 0 ? "text-good" : "text-warn"} font-semibold">${change > 0 ? "+" : "−"}${fmtNum(Math.abs(change))}%</span>`;
     }
 
     async function fetchHistory() {
-      historyData = await api("/api/history");
-      renderHistory();
+      await showFresh(["/api/history"], data => {
+        historyData = { ...data, workouts: data.workouts.filter(w => !hiddenItems.has(`workout:${w.id}`)) };
+        renderHistory();
+      });
     }
     const loadHistory = guard(async () => {
       showHistoryPage("main");
-      if (historyData) renderHistory();
       historyShown = HISTORY_STEP;
       await fetchHistory();
     });
@@ -1609,18 +1915,16 @@
       const html = [];
       for (const [month, items] of months) {
         if (left <= 0) break;
-        const seconds = items.reduce((sum, w) => sum + (w.seconds || 0), 0);
         html.push(`<div class="space-y-2">
           <button type="button" onclick="openMonthRecap('${month}')" class="w-full flex justify-between items-center gap-3 text-left" style="min-height:44px" aria-label="Riepilogo di ${esc(monthName(month))}">
             <span class="text-lg font-bold text-fg">${esc(capital(monthName(month)))} <span class="text-brand" aria-hidden="true">›</span></span>
-            <span class="text-xs text-muted">${plural(items.length, "allenamento", "allenamenti")}${seconds ? `, ${esc(shortDuration(seconds))}` : ""}</span>
+            <span class="text-xs text-muted">${plural(items.length, "allenamento", "allenamenti")}</span>
           </button>
           ${items.slice(0, left).map(historyRowHtml).join("")}</div>`);
         left -= items.length;
       }
       $("history-list").innerHTML = html.join("") || "<p class='text-muted text-sm'>Qui troverai i tuoi allenamenti conclusi.</p>";
       $("history-more").classList.toggle("hidden", filtered.length <= historyShown);
-      $("history-hint").style.display = filtered.length ? "" : "none";
     }
     function setHistoryFilter(id) { historyFilter = id; historyShown = HISTORY_STEP; renderHistory(); }
     function showMoreHistory() { historyShown += HISTORY_STEP; renderHistory(); }
@@ -1637,10 +1941,9 @@
           <span class="flex-1 min-w-0">
             <span class="flex justify-between items-center gap-2">
               <span class="text-base font-bold text-fg truncate">${esc(w.name)}</span>
-              <span class="text-xs shrink-0">${percentHtml(w.volume_change, " volume")}</span>
+              <span class="text-sm shrink-0 tabular-nums">${w.volume_change ? percentHtml(w.volume_change) : ""}</span>
             </span>
-            <span class="block text-xs text-fg-3 truncate" style="margin-top:2px">${w.top ? `${esc(w.top.name)} ${esc(formatSet(w.top))}` : "Nessuna serie"}</span>
-            <span class="block text-xs text-muted" style="margin-top:2px">${esc(info)}</span>
+            <span class="block text-xs text-muted truncate" style="margin-top:2px">${esc(info)}</span>
           </span>
         </button></div>`;
     }
@@ -1650,7 +1953,7 @@
       const scroll = window.scrollY;
       if (await loadHistoryWorkout(id)) {
         historyScroll = scroll;
-        showHistoryPage("workout");
+        showHistoryPage("workout", "in-next");
         window.scrollTo(0, 0);
       }
     }
@@ -1661,8 +1964,7 @@
     });
 
     function changeHtml(change) {
-      if (!change) return "";
-      if (!change.value) return `<span class="text-muted">uguale</span>`;
+      if (!change || !change.value) return "";
       const unit = change.unit === "kg" ? "kg" : change.unit === "time" ? "s" : "rip.";
       return `<span class="${change.value > 0 ? "text-good" : "text-warn"} font-semibold">${change.value > 0 ? "+" : "−"}${kgText(Math.abs(change.value))} ${unit}</span>`;
     }
@@ -1677,12 +1979,12 @@
           </div>
           <div class="flex flex-wrap gap-2" style="margin-top:8px">${e.sets.map(s => {
             setIndex[s.id] = { ...s, exercise: e.name };
-            return `<button type="button" onclick="openSetEditor(${Number(s.id)})" class="btn-secondary tabular-nums" style="min-height:40px; padding:0 12px">${esc(formatSet(s))}</button>`;
+            return `<button type="button" onclick="openSetEditor(${Number(s.id)})" class="btn-secondary tabular-nums" style="min-height:44px; padding:0 12px">${esc(formatSet(s))}</button>`;
           }).join("")}</div>
-          ${w.previous_start ? `<p class="text-xs text-muted" style="margin-top:8px">${e.previous ? `prima ${esc(compactSets(e.previous))}` : "l'altra volta non c'era"}</p>` : ""}
+          ${w.previous_start && e.previous ? `<p class="text-xs text-muted" style="margin-top:8px">prima ${esc(compactSets(e.previous))}</p>` : ""}
         </div>`).join("");
       $("history-workout").innerHTML = `
-        <button type="button" onclick="backToHistory()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Storico</button>
+        <button type="button" onclick="backToHistory()" class="back">‹ Storico</button>
         <div class="flex items-center gap-3">
           <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${historyColor(w.routine_id)}"></span>
           <div class="min-w-0">
@@ -1691,13 +1993,12 @@
           </div>
         </div>
         <div class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-          ${statTile("Durata", w.seconds === null ? "–" : shortDuration(w.seconds))}${statTile("Serie", String(w.sets))}${statTile("Volume", w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : "–", percentHtml(w.volume_change))}
+          ${statTiles([["Durata", w.seconds === null ? "–" : shortDuration(w.seconds)], ["Serie", String(w.sets)], ["Volume", w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : "–", w.volume_change ? percentHtml(w.volume_change) : ""]])}
         </div>
         <div>
-          ${w.previous_start ? `<p class="text-sm text-fg-3">Confronto con ${esc(w.name)} del ${esc(fmtDateIt(localDay(w.previous_start)))}</p>` : ""}
+          ${w.previous_start ? `<p class="text-sm text-muted">Rispetto al ${esc(dateBrief(localDay(w.previous_start)))}</p>` : ""}
           ${exercises || "<p class='text-muted text-sm'>Nessuna serie registrata.</p>"}
           ${w.skipped.length ? `<p class="text-xs text-muted" style="margin-top:12px">Non fatti questa volta: ${esc(w.skipped.join(", "))}.</p>` : ""}
-          ${exercises ? `<p class="text-xs text-faint" style="margin-top:8px">Tocca una serie per correggerla o eliminarla.</p>` : ""}
         </div>
         <div class="card">
           <div class="flex justify-between items-center gap-3">
@@ -1714,7 +2015,7 @@
       const scroll = window.scrollY;
       if (await loadMonthRecap(month)) {
         historyScroll = scroll;
-        showHistoryPage("month");
+        showHistoryPage("month", "in-next");
         window.scrollTo(0, 0);
       }
     }
@@ -1741,14 +2042,6 @@
     function renderMonthRecap(month, data, beforeName, running) {
       const { current: c, previous: p, routines: list, growth } = data;
       const oldest = historyData.workouts.length ? localDay(historyData.workouts[historyData.workouts.length - 1].start).slice(0, 7) : month;
-      const diff = c.workouts - p.workouts;
-      const parts = [];
-      if (!c.workouts) parts.push("Nessun allenamento in questo mese.");
-      else {
-        parts.push(plural(c.workouts, "allenamento", "allenamenti")
-          + (!p.workouts ? "." : diff === 0 ? `, come a${beforeName.startsWith("a") ? "d" : ""} ${beforeName}.` : `, ${Math.abs(diff)} ${diff > 0 ? "più" : "meno"} di ${beforeName}.`));
-        if (growth.length) parts.push(`${growth[0].name}: +${fmtMetric(growth[0].kind, growth[0].delta)}${growth[0].kind === "kg" ? " di 1RM stimato" : ""}.`);
-      }
       const row = (label, key, format, absolute) => {
         const now = c[key], old = p[key], max = Math.max(now, old, 1);
         const delta = !p.workouts || !old ? "" : absolute
@@ -1762,24 +2055,23 @@
       };
       const arrow = (delta, symbol, label, off) => `<button type="button" onclick="moveRecap(${delta})" aria-label="${label}" ${off ? "disabled" : ""} class="${off ? "text-faint" : "text-brand"} shrink-0" style="width:44px; height:44px; font-size:26px; ${off ? "opacity:.4" : ""}">${symbol}</button>`;
       const caption = running ? `1–${running.day}, rispetto a 1–${running.lastDay} ${beforeName}` : `rispetto a ${beforeName}`;
-      const total = list.reduce((sum, r) => sum + r.count, 0);
       $("history-month").innerHTML = `
-        <button type="button" onclick="backToHistory()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Storico</button>
+        <button type="button" onclick="backToHistory()" class="back">‹ Storico</button>
         <div class="flex justify-between items-center gap-2" style="margin-top:0">
           ${arrow(-1, "‹", "Mese precedente", month <= oldest)}
           <div class="text-center min-w-0"><h2 class="text-xl font-bold text-fg">${esc(capital(monthName(month)))}</h2><p class="text-xs text-muted">${esc(caption)}</p></div>
           ${arrow(1, "›", "Mese successivo", month >= isoDay(new Date()).slice(0, 7))}
         </div>
-        <p class="text-2xl font-bold tracking-tight text-fg" style="line-height:1.25; overflow-wrap:anywhere">${esc(parts.join(" "))}</p>`
+        ${c.workouts ? "" : `<p class="text-sm text-muted text-center">Nessun allenamento in questo mese.</p>`}`
         + (!c.workouts ? "" : `
         <div class="card space-y-4">${row("Allenamenti", "workouts", fmtNum, true)}${row("Tempo", "seconds", s => s ? shortDuration(s) : "–")}${row("Volume", "volume", v => `${fmtNum(Math.round(v))} kg`)}</div>
         <div class="card space-y-3">
           <h3 class="text-lg font-bold text-fg">Che schede hai fatto</h3>
           <div class="flex" style="gap:4px" aria-hidden="true">${list.map(r => `<span style="flex:${r.count}; height:22px; border-radius:7px; background:${historyColor(r.id)}"></span>`).join("")}</div>
-          <div class="space-y-2">${list.map(r => `<div class="flex items-center gap-2 text-sm"><span class="shrink-0" style="width:10px; height:10px; border-radius:5px; background:${historyColor(r.id)}"></span><span class="flex-1 min-w-0 truncate text-fg">${esc(r.name)}</span><span class="text-muted tabular-nums">${plural(r.count, "volta", "volte")}${total > 1 ? `, ${Math.round(r.count / total * 100)}%` : ""}</span></div>`).join("")}</div>
+          <div class="space-y-2">${list.map(r => `<div class="flex items-center gap-2 text-sm"><span class="shrink-0" style="width:10px; height:10px; border-radius:5px; background:${historyColor(r.id)}"></span><span class="flex-1 min-w-0 truncate text-fg">${esc(r.name)}</span><span class="text-muted tabular-nums">${fmtNum(r.count)}</span></div>`).join("")}</div>
         </div>
         ${!p.workouts ? "" : `<div class="card space-y-3">
-          <div><h3 class="text-lg font-bold text-fg">Dove sei cresciuto</h3><p class="text-xs text-muted">Il migliore del periodo, rispetto a prima. Con i pesi è l'1RM stimato.</p></div>
+          <h3 class="text-lg font-bold text-fg">Dove sei cresciuto <button type="button" class="info" onclick="openInfo('crescita')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
           ${growth.map(g => `<div class="flex justify-between items-center gap-3 text-sm"><span class="text-fg min-w-0 truncate">${esc(g.name)}</span>
             <span class="shrink-0 tabular-nums"><span class="text-muted">${fmtNum(g.before)} → ${esc(fmtMetric(g.kind, g.now))}</span> <span class="text-good font-bold" style="margin-left:6px">+${fmtNum(g.delta)}</span></span></div>`).join("") || "<p class='text-sm text-muted'>Nessun esercizio sopra il livello del periodo precedente.</p>"}
         </div>`}`);
@@ -1789,7 +2081,7 @@
     function openNotesEditor() {
       editingNotesWorkoutId = historyWorkout.id;
       $("notes-text").value = historyWorkout.notes || "";
-      $("notes-modal").classList.remove("hidden");
+      openSheet("notes-modal");
     }
 
     const saveNotesModal = guard(async () => {
@@ -1818,7 +2110,7 @@
       $("set-reps").value = s.duration ? "" : (s.reps || "");
       $("set-secs").value = s.duration || "";
       $("set-rir").value = s.rir === null || s.rir === undefined ? "" : s.rir;
-      $("set-modal").classList.remove("hidden");
+      openSheet("set-modal");
     }
 
     // La vista da aggiornare dipende da dove si trova l'utente
@@ -1839,33 +2131,54 @@
       const rirRaw = String($("set-rir").value).trim();
       const rir = rirRaw === "" ? null : Number(rirRaw);
       if (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10)) return toast("Il RIR deve essere un numero intero da 0 a 10.");
-      await api(`/api/sets/${editingSetId}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          weight: isNaN(weight) || weight < 0 ? 0 : weight,
-          reps: hasSecs ? 0 : reps,
-          duration: hasSecs ? secs : null,
-          rir: rir
-        })
+      const id = editingSetId;
+      const values = { weight: isNaN(weight) || weight < 0 ? 0 : weight, reps: hasSecs ? 0 : reps, duration: hasSecs ? secs : null, rir };
+      const save = () => api(`/api/sets/${id}`, { method: "PATCH", body: JSON.stringify(values) });
+      const set = currentTab === "history" ? null : activeData.sets.find(s => s.id === id);
+      if (!set) {
+        await save();
+        closeModal("set-modal");
+        await refreshAfterSetChange();
+        return;
+      }
+      const old = { ...set };
+      Object.assign(set, values);
+      activeVersion++;
+      closeModal("set-modal");
+      renderWorkoutTab();
+      try { await save(); }
+      catch (e) { Object.assign(set, old); activeVersion++; renderWorkoutTab(); throw e; }
+      activeVersion++;
+      await refreshActiveWorkout();
+    });
+
+    function deleteSetFromModal() {
+      const id = editingSetId, set = setIndex[id];
+      closeModal("set-modal");
+      if (currentTab !== "history") return removeActiveSet(set);
+      const before = historyWorkout;
+      deleteWithUndo({
+        key: `set:${id}`, message: `${formatSet(set)} eliminata`, path: `/api/sets/${id}`,
+        remove() {
+          historyWorkout = { ...before, sets: before.sets - 1,
+            exercises: before.exercises.map(e => ({ ...e, sets: e.sets.filter(s => s.id !== id) })).filter(e => e.sets.length) };
+          renderHistoryWorkout();
+        },
+        restore() { if (historyWorkout && historyWorkout.id === before.id) { historyWorkout = before; renderHistoryWorkout(); } },
+        after() { if (currentTab === "history" && historyWorkout && historyWorkout.id === before.id) guard(refreshAfterSetChange)(); }
       });
-      closeModal("set-modal");
-      await refreshAfterSetChange();
-    });
+    }
 
-    const deleteSetFromModal = guard(async () => {
-      if (!confirm("Eliminare questa serie?")) return;
-      await api(`/api/sets/${editingSetId}`, { method: "DELETE" });
-      closeModal("set-modal");
-      await refreshAfterSetChange();
-    });
-
-    const deleteWorkout = guard(async (id) => {
-      if (!confirm("Eliminare definitivamente questo allenamento?")) return;
-      await api(`/api/workouts/${id}`, { method: "DELETE" });
+    function deleteWorkout(id) {
+      const before = historyData.workouts;
       if ($("history-main").classList.contains("hidden")) backToHistory();
-      await fetchHistory();
-      toast("Allenamento eliminato.", "ok");
-    });
+      deleteWithUndo({
+        key: `workout:${id}`, message: "Allenamento eliminato", path: `/api/workouts/${id}`,
+        remove() { historyData.workouts = before.filter(w => w.id !== id); renderHistory(); },
+        restore() { historyData.workouts = before; renderHistory(); },
+        after() { if (currentTab === "history") guard(fetchHistory)(); }   // cambia anche il confronto di quello dopo
+      });
+    }
 
     // ============================ Tab Progressi ============================
     // Pulsanti a scelta singola (stessi stili dei selettori già presenti nell'app)
@@ -1883,11 +2196,13 @@
       $("stats-views").innerHTML = segmentedHtml(STATS_VIEWS, view, "switchStatsView");
       $("stats-overview").classList.toggle("hidden", view !== "overview");
       $("stats-personal").classList.toggle("hidden", view !== "personal");
+      loadChart().catch(() => {});   // intanto si scarica la libreria dei grafici
       if (view === "overview") { await Promise.all([loadBuild(), loadRoutineCards()]); }
       if (view === "personal") await loadPersonal();
     }
 
-    function fmtNum(n) { return Number(n).toLocaleString("it-IT", { maximumFractionDigits: 1 }); }
+    // useGrouping: in italiano «4108» resterebbe senza punto, accanto a «55.258»
+    function fmtNum(n) { return Number(n).toLocaleString("it-IT", { maximumFractionDigits: 1, useGrouping: "always" }); }
     function fmtDateIt(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
     function fmtDateShort(iso) { const [, m, d] = iso.split("-"); return `${d}/${m}`; }
     function todayLocal() {
@@ -1935,18 +2250,18 @@
     const loadBuild = guard(async () => {
       const days = buildDays;
       $("build-periods").innerHTML = segmentedHtml(PERIODS_SHORT, days, "setBuildDays");
-      const data = await api(`/api/analytics/compare?days=${days}`);
-      if (days !== buildDays) return;   // nel frattempo è stato scelto un altro periodo
+      await showFresh([`/api/analytics/compare?days=${days}`], data => {
+        if (days === buildDays) renderBuild(data, days);   // se nel frattempo non è stato scelto un altro periodo
+      });
+    });
+
+    function renderBuild(data, days) {
       const perWeek = (muscles) => BUILD_AXES.map(group => (muscles[group] || 0) * 7 / days);
       const cur = perWeek(data.current.muscles);
       const prev = data.previous.sets > 0 ? perWeek(data.previous.muscles) : null;
-      const other = (data.current.muscles["Altro"] || 0) * 7 / days;
-      const otherNote = other > 0 ? `Altri esercizi, fuori dal grafico: ${fmtNum(other)} serie a settimana.` : "";
-
       if (!cur.some(v => v > 0)) {
         $("build-chart").innerHTML = "<p class='text-faint text-xs'>Nessuna serie registrata in questo periodo.</p>";
         $("build-legend").innerHTML = "";
-        $("build-note").textContent = otherNote;
         return;
       }
 
@@ -1958,12 +2273,9 @@
       $("build-chart").innerHTML = buildRadarSvg(cur, prev, new Set(drops.map(d => d.group)));
 
       const key = (style, text) => `<span class="flex items-center gap-2"><svg width="22" height="4" aria-hidden="true"><line x1="0" y1="2" x2="22" y2="2" style="stroke-width:3; ${style}" /></svg>${esc(text)}</span>`;
-      $("build-legend").innerHTML = key("stroke:var(--brand)", `Ultimi ${days} giorni`)
-        + (prev ? key("stroke:var(--muted); stroke-dasharray:5 3", `${days} giorni prima`) : "");
-      const dropNote = drops.length
-        ? `In calo: ${drops.map(d => `${d.group} (da ${fmtNum(d.from)} a ${fmtNum(d.to)})`).join(", ")}.` : "";
-      $("build-note").textContent = ["Media di serie a settimana.", dropNote, otherNote].filter(Boolean).join(" ");
-    });
+      $("build-legend").innerHTML = key("stroke:var(--brand)", "Adesso")
+        + (prev ? key("stroke:var(--muted); stroke-dasharray:5 3", "Prima") : "");
+    }
 
     function setBuildDays(days) { buildDays = days; loadBuild(); }
 
@@ -1974,26 +2286,25 @@
       const days = personalDays;
       if (!$("bw-date").value) $("bw-date").value = todayLocal();
       $("ps-periods").innerHTML = segmentedHtml(PERIODS_PROGRESS, days, "setPersonalDays");
-      const [stats, weights] = await Promise.all([api(`/api/progress/personal?days=${days}`), api("/api/body-weight")]);
-      if (days !== personalDays) return;   // nel frattempo è stato scelto un altro periodo
-      personalData = stats;
-      bodyWeights = weights;
-      renderPersonalTiles();
-      renderBodyWeight();
-      renderPersonalChart();
-      renderRelativeStrength();
+      await showFresh([`/api/progress/personal?days=${days}`, "/api/body-weight"], (stats, weights) => {
+        if (days !== personalDays) return;   // nel frattempo è stato scelto un altro periodo
+        personalData = stats;
+        bodyWeights = weights.filter(w => !hiddenItems.has(`weight:${w.date}`));
+        renderPersonalTiles();
+        renderBodyWeight();
+        renderPersonalChart();
+        renderRelativeStrength();
+      });
     });
 
     function setPersonalDays(days) { personalDays = days; loadPersonal(); }
     function setPersonalMetric(metric) { personalMetric = metric; renderPersonalChart(); }
 
     function renderPersonalTiles() {
-      const { current: c, previous: p, days } = personalData;
+      const { current: c, previous: p } = personalData;
       const tile = (label, key, format, absolute) => {
-        let note = "da sempre";
         let delta = "";
         if (p) {
-          note = p.workouts ? `prima ${format(p[key])}` : "nessun dato prima";
           const diff = c[key] - p[key];
           if (p[key] > 0) {
             const amount = absolute ? Math.abs(diff) : Math.round(Math.abs(diff) / p[key] * 100);
@@ -2001,9 +2312,8 @@
           }
         }
         return `<div class="bg-surface border border-line rounded-2xl" style="padding:14px; min-width:0">
-          <div class="text-xs text-muted">${esc(label)}</div>
-          <div class="text-xl font-bold text-fg mt-1 tabular-nums" style="white-space:nowrap">${esc(format(c[key]))}</div>
-          <div class="flex justify-between gap-2 text-xs mt-1"><span class="text-muted">${esc(note)}</span>${delta}</div></div>`;
+          <div class="flex justify-between items-center gap-2 text-xs"><span class="text-muted">${esc(label)}</span>${delta}</div>
+          <div class="text-xl font-bold text-fg mt-1 tabular-nums" style="white-space:nowrap">${esc(format(c[key]))}</div></div>`;
       };
       const time = (s) => s > 0 ? fmtDuration(s).replace(/( h \d+) min/, "$1") : "–";   // «11 h 55»: più corto
       $("ps-tiles").innerHTML = tile("Allenamenti", "workouts", fmtNum, true) + tile("Tempo", "seconds", time)
@@ -2015,11 +2325,14 @@
     function renderPersonalChart() {
       const weeks = personalData.weeks, metric = personalMetric;
       $("ps-metrics").innerHTML = segmentedHtml(PERSONAL_METRICS, metric, "setPersonalMetric");
-      $("ps-text").textContent = personalText(weeks, metric);
+      const fewWeights = weeks.filter(w => w.weight !== null).length < 2;
+      $("ps-text").textContent = fewWeights ? "Registra il peso con regolarità per vederlo insieme all'allenamento." : "";
+      $("ps-text").classList.toggle("hidden", !fewWeights);
       if (weightChart) { weightChart.destroy(); weightChart = null; }
       const hasData = weeks.some(w => w.weight !== null || w.workouts > 0);
       $("ps-chart-wrap").classList.toggle("hidden", !hasData);
-      if (!hasData || typeof Chart === "undefined") return;   // senza la libreria restano i testi
+      if (!hasData) return;
+      if (typeof Chart === "undefined") return drawWhenReady(renderPersonalChart);
 
       const colors = chartColors();
       const kilos = weeks.map(w => w.weight).filter(v => v !== null);
@@ -2065,37 +2378,29 @@
       });
     }
 
-    // Frase che riassume il grafico. Descrive soltanto: aumentare o calare di peso non è né bene né male.
-    function personalText(weeks, metric) {
-      const parts = [];
-      const kilos = weeks.map(w => w.weight).filter(v => v !== null);
-      if (kilos.length > 1) {
-        const from = kilos[0], to = kilos[kilos.length - 1];
-        parts.push(from === to ? `Il peso è stabile a ${fmtNum(to)} kg.` : `Il peso è passato da ${fmtNum(from)} a ${fmtNum(to)} kg.`);
-      } else parts.push("Registra il peso con regolarità per vederlo insieme all'allenamento.");
-
-      const signed = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmtNum(Math.abs(v))}%`;
-      if (metric === "strength") {
-        const values = weeks.map(w => w.strength).filter(v => v !== null);
-        if (values.length > 1) parts.push(`La forza è a ${signed(values[values.length - 1] - 100)} dall'inizio, in media sui tuoi esercizi con i pesi.`);
-      } else if (metric === "workouts") {
-        const total = weeks.reduce((sum, w) => sum + w.workouts, 0);
-        parts.push(`In media ${fmtNum(total / weeks.length)} sedute a settimana.`);
-      } else {
-        const mean = list => list.reduce((sum, w) => sum + w.volume, 0) / list.length;
-        const before = mean(weeks.slice(0, 4)), now = mean(weeks.slice(-4));
-        if (before > 0) parts.push(`Il volume delle ultime 4 settimane è ${signed(Math.round((now - before) / before * 100))} rispetto alle prime 4.`);
-      }
-      return parts.join(" ");
+    // Chart.js si scarica solo quando serve (l'indirizzo lo scrive src/pages.py); senza, restano i numeri
+    let chartLoading = null;
+    function loadChart() {
+      if (typeof Chart !== "undefined" || !window.CHART_SRC) return Promise.resolve();
+      if (!chartLoading) chartLoading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = window.CHART_SRC;
+        script.onload = resolve;
+        script.onerror = () => { chartLoading = null; script.remove(); reject(new Error("Grafici non disponibili")); };
+        document.head.appendChild(script);
+      });
+      return chartLoading;
     }
+    function drawWhenReady(draw) { loadChart().then(() => { if (typeof Chart !== "undefined") draw(); }).catch(() => {}); }
 
     // ---- Forza rispetto al peso ----
     function renderRelativeStrength() {
-      const { weight, exercises, options, custom } = personalData.relative;
+      const { weight, exercises, options } = personalData.relative;
+      const note = (text) => { $("ps-relative-note").textContent = text; $("ps-relative-note").classList.toggle("hidden", !text); };
       $("ps-relative-edit").classList.toggle("hidden", !options.length);
       if (!exercises.length) {
         $("ps-relative").innerHTML = "";
-        $("ps-relative-note").textContent = "Registra qualche serie con i pesi: qui vedrai quante volte il tuo peso riesci a sollevare.";
+        note("Registra qualche serie con i pesi: qui vedrai quante volte il tuo peso riesci a sollevare.");
         return;
       }
       const max = Math.max(...exercises.map(e => e.value));
@@ -2108,9 +2413,7 @@
           </div>
           <div class="bg-surface-2 rounded-full overflow-hidden" style="height:6px; margin-top:7px"><div class="h-full rounded-full" style="background:var(--brand); width:${(e.value / max * 100).toFixed(1)}%"></div></div>
         </div>`).join("");
-      $("ps-relative-note").textContent = weight
-        ? `1RM stimato diviso il tuo peso (${fmtNum(weight.kg)} kg, media 7 giorni al ${fmtDateIt(weight.date)}). ${custom ? "Esercizi scelti da te." : "Esercizi scelti in automatico."}`
-        : "Registra il tuo peso qui sopra per vedere il rapporto.";
+      note(weight ? "" : "Registra il tuo peso qui sopra per vedere il rapporto.");
     }
 
     function openStrengthEditor() {
@@ -2122,7 +2425,7 @@
           <span class="flex-1 min-w-0 text-sm text-fg truncate">${esc(o.name)}</span>
           <span class="text-xs text-muted tabular-nums shrink-0">${esc(fmtNum(o.value))} kg</span>
         </label>`).join("");
-      $("strength-modal").classList.remove("hidden");
+      openSheet("strength-modal");
     }
 
     const strengthChecked = () => [...$("strength-options").querySelectorAll("input:checked")];
@@ -2166,10 +2469,9 @@
         return;
       }
       $("bw-details").classList.remove("hidden");
-      const last = list[list.length - 1];
       const trend = movingAverage(list, TREND_DAYS);
       const lastTrend = trend[trend.length - 1];
-      let trendText = `Media ${TREND_DAYS} giorni: ${fmtNum(lastTrend)} kg`;
+      let trendText = `${fmtNum(lastTrend)} kg`;
       // Variazione a 30 giorni calcolata sulla MEDIA (non sulla singola pesata, che oscilla di giorno in giorno):
       // media di oggi meno media della pesata più vecchia degli ultimi 30 giorni
       const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
@@ -2177,17 +2479,16 @@
       const baseIndex = list.findIndex(w => w.date >= cutoffIso);
       if (baseIndex >= 0 && baseIndex !== list.length - 1) {
         const diff = Math.round((lastTrend - trend[baseIndex]) * 10) / 10;
-        trendText += ` · ${diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmtNum(Math.abs(diff))} kg negli ultimi 30 giorni`;
+        trendText += ` · ${diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmtNum(Math.abs(diff))} kg in 30 giorni`;
       }
-      summary.innerHTML = `Ultimo: ${esc(fmtNum(last.weight_kg))} kg (${esc(fmtDateIt(last.date))})<br>`
-        + `<span style="color:${TREND_COLOR}; font-weight:600">${esc(trendText)}</span>`;
+      summary.innerHTML = `<span style="color:${TREND_COLOR}; font-weight:600">${esc(trendText)}</span>`;
 
       $("bw-list").innerHTML = list.slice(-7).reverse().map(w => `
         <div class="swipe swipe-row"><div class="swipe-bg">Elimina</div>
-        <div class="swipe-fg flex justify-between items-center text-xs text-fg-3 py-1 border-b border-soft" style="background:var(--surface)" data-swipe="weight" data-arg="${esc(w.date)}">
+        <div class="swipe-fg flex justify-between items-center text-sm text-fg-3 border-b border-soft" style="background:var(--surface); min-height:44px" data-swipe="weight" data-arg="${esc(w.date)}">
           <span>${esc(fmtDateIt(w.date))}</span>
           <span class="flex items-center gap-3"><span class="font-semibold tabular-nums">${esc(fmtNum(w.weight_kg))} kg</span>
-            <button type="button" onclick='deleteBodyWeight(${JSON.stringify(w.date)})' class="text-danger-soft px-1" aria-label="Elimina misurazione">✕</button></span>
+            <button type="button" onclick='deleteBodyWeight(${JSON.stringify(w.date)})' class="text-danger-soft" style="width:44px; height:40px; margin-right:-14px" aria-label="Elimina misurazione">✕</button></span>
         </div></div>
       `).join("");
     }
@@ -2201,11 +2502,15 @@
       toast("Peso salvato.", "ok");
     });
 
-    const deleteBodyWeight = guard(async (date) => {
-      if (!confirm(`Eliminare la misurazione del ${fmtDateIt(date)}?`)) return;
-      await api(`/api/body-weight/${encodeURIComponent(date)}`, { method: "DELETE" });
-      await loadPersonal();
-    });
+    function deleteBodyWeight(date) {
+      const before = bodyWeights;
+      deleteWithUndo({
+        key: `weight:${date}`, message: `Peso del ${dateBrief(date)} eliminato`, path: `/api/body-weight/${encodeURIComponent(date)}`,
+        remove() { bodyWeights = before.filter(w => w.date !== date); renderBodyWeight(); },
+        restore() { bodyWeights = before; renderBodyWeight(); },
+        after() { if (currentTab === "stats") loadPersonal(); }
+      });
+    }
 
     // ============================ Progressi per scheda ============================
     // Tre livelli: pulsanti-scheda (panoramica) → scheda → esercizio. Tornando indietro si ritrova la pagina
@@ -2241,13 +2546,15 @@
         <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" style="fill:${color}" /></svg>`;
     }
 
-    function showProgressPage(page) {   // main | routine | exercise
+    function showProgressPage(page, motion) {   // main | routine | exercise
       ["main", "routine", "exercise"].forEach(p => $(`progress-${p}`).classList.toggle("hidden", p !== page));
+      if (motion) playIn($(`progress-${page}`), motion);
     }
 
     // ---- Livello 1: pulsanti-scheda ----
-    const loadRoutineCards = guard(async () => {
-      const data = await api("/api/progress/routines?days=30");
+    const loadRoutineCards = guard(() => showFresh(["/api/progress/routines?days=30"], renderRoutineCards));
+
+    function renderRoutineCards(data) {
       const cards = data.routines.map(r => {
         const status = r.measured ? `${r.improving} su ${r.measured} in crescita` : (r.last_date ? "Ancora pochi dati" : "Mai svolta");
         return `
@@ -2255,30 +2562,25 @@
             <span class="flex justify-between items-center gap-2" style="min-height:26px">
               <span class="font-bold text-fg text-base truncate">${esc(r.name)}</span>${sparkSvg(r.points, "var(--brand)", 48, 24)}
             </span>
-            <span class="block text-xs text-muted mt-1">${r.last_date ? `Ultima: ${esc(fmtDateShort(r.last_date))}` : "&nbsp;"}</span>
-            <span class="block text-xs font-semibold text-fg-2 mt-1">${esc(status)}</span>
+            <span class="block text-xs text-muted mt-1">${esc(status)}</span>
           </button>`;
       });
       $("routine-cards").innerHTML = cards.join("");
       $("routine-cards-free").innerHTML = data.free ? `
-        <button type="button" onclick="openProgressRoutine(0)" class="btn-secondary w-full flex justify-between items-center" style="padding:14px 16px">
-          <span class="text-sm">Senza scheda</span>
-          <span class="text-xs text-muted">Ultima: ${esc(fmtDateShort(data.free.last_date))}</span>
-        </button>` : "";
-      $("routine-cards-note").textContent = data.routines.length
-        ? "Linea: volume di ogni seduta. Esercizi in crescita negli ultimi 30 giorni."
-        : "Crea una scheda nella sezione Schede: qui vedrai i suoi progressi.";
-    });
+        <button type="button" onclick="openProgressRoutine(0)" class="card w-full text-left font-bold text-fg text-base" style="padding:14px 16px">Senza scheda</button>` : "";
+      $("routine-cards-note").textContent = data.routines.length ? "" : "Crea una scheda nella sezione Schede: qui vedrai i suoi progressi.";
+      $("routine-cards-note").classList.toggle("hidden", data.routines.length > 0);
+    }
 
     // ---- Livello 2: una scheda ----
     async function openProgressRoutine(id) {
       progressRoutineId = id;
       mainScroll = window.scrollY;
-      if (await loadProgressRoutine()) { showProgressPage("routine"); window.scrollTo(0, 0); }
+      if (await loadProgressRoutine()) { showProgressPage("routine", "in-next"); window.scrollTo(0, 0); }
     }
 
     function backToProgress() {
-      showProgressPage("main");
+      showProgressPage("main", "in-back");
       window.scrollTo(0, mainScroll);
     }
 
@@ -2293,24 +2595,27 @@
       return true;
     });
 
-    function statTile(label, value, note = "") {
-      return `<div class="bg-surface border border-line rounded-2xl" style="padding:12px 10px; min-width:0">
-        <div class="text-xs text-muted">${esc(label)}</div>
-        <div class="font-bold text-fg text-base mt-1" style="white-space:nowrap">${esc(value)}</div>
-        <div class="text-xs mt-1">${note || "&nbsp;"}</div></div>`;
+    // Riquadri affiancati [etichetta, valore, nota]; la riga della nota c'è solo se serve ad almeno uno
+    function statTiles(tiles) {
+      const notes = tiles.some(t => t[2]);
+      return tiles.map(([label, value, note]) => `<div class="bg-surface border border-line rounded-2xl" style="padding:12px 9px; min-width:0">
+        <div class="tile-label text-muted">${esc(label)}</div>
+        <div class="font-bold text-fg text-base mt-1 tabular-nums" style="white-space:nowrap">${esc(value)}</div>
+        ${notes ? `<div class="text-xs mt-1">${note || "&nbsp;"}</div>` : ""}</div>`).join("");
     }
 
     function progressRow(e, index, workouts, color) {
+      const sub = !workouts ? "nessuna seduta nel periodo" : e.done < workouts ? `${Number(e.done)} su ${Number(workouts)}` : "";
       return `
         <button type="button" onclick="openProgressExercise(${index})" class="w-full flex items-center gap-3 text-left border-b border-soft" style="padding:10px 0; min-height:60px">
           <span class="flex-1 min-w-0">
             <span class="block text-sm font-semibold text-fg truncate">${esc(e.name)}</span>
-            <span class="block text-xs text-muted mt-1">${workouts ? `fatto ${Number(e.done)} su ${Number(workouts)}` : "nessuna seduta nel periodo"}</span>
+            ${sub ? `<span class="block text-xs text-muted mt-1">${sub}</span>` : ""}
           </span>
           ${sparkSvg(e.points, color)}
           <span class="text-right shrink-0" style="width:74px">
             <span class="block text-sm font-bold text-fg tabular-nums">${esc(fmtMetric(e.kind, e.value))}</span>
-            <span class="block text-xs mt-1">${trendHtml(e) || "&nbsp;"}</span>
+            ${e.direction ? `<span class="block text-xs mt-1">${trendHtml(e)}</span>` : ""}
           </span>
         </button>`;
     }
@@ -2321,9 +2626,9 @@
       const change = data.volume_change;
       const changeHtml = change === null ? "" : change === 0 ? `<span class="text-muted">come prima</span>`
         : `<span class="${change > 0 ? "text-good" : "text-warn"} font-semibold">${change > 0 ? "+" : "−"}${Math.abs(change)}%</span>`;
-      $("pr-stats").innerHTML = statTile("Sedute", String(data.workouts))
-        + statTile("Volume medio", data.avg_volume ? `${fmtNum(data.avg_volume)} kg` : "–", changeHtml)
-        + statTile("Durata media", data.avg_seconds ? fmtDuration(data.avg_seconds) : "–");
+      $("pr-stats").innerHTML = statTiles([["Sedute", String(data.workouts)],
+        ["Volume medio", data.avg_volume ? `${fmtNum(data.avg_volume)} kg` : "–", changeHtml],
+        ["Durata media", data.avg_seconds ? shortDuration(data.avg_seconds) : "–"]]);
 
       progressRows = [...data.exercises, ...data.extra].map(e => e.name);
       const free = data.id === 0;
@@ -2333,15 +2638,13 @@
 
       $("pr-extra").classList.toggle("hidden", !free && !data.extra.length);
       $("pr-extra-title").textContent = free ? "Esercizi" : "Fuori scheda";
-      $("pr-extra-note").textContent = free
-        ? "Allenamenti liberi e schede eliminate."
-        : "Aggiunti durante l'allenamento, o tolti dalla scheda in seguito.";
+      $("pr-extra-note").textContent = free ? "Allenamenti liberi e schede eliminate." : "";
+      $("pr-extra-note").classList.toggle("hidden", !free);
       const offset = data.exercises.length;
       $("pr-extra-list").innerHTML = data.extra.map((e, i) =>
         progressRow(e, offset + i, data.workouts, free ? "var(--brand)" : "var(--faint)")
         + (e.suggested ? `<button type="button" onclick="addToRoutine(${offset + i})" class="btn-secondary w-full" style="margin:10px 0">Aggiungi ${esc(e.name)} alla scheda</button>` : "")
       ).join("") || "<p class='text-faint text-xs'>Nessun allenamento in questo periodo.</p>";
-      $("pr-note").textContent = `Dati ${periodText(data.days)}. Il valore è il migliore delle ultime 3 volte e la variazione lo confronta con le prime 3 del periodo, contando tutte le schede.`;
     }
 
     // Fa diventare titolare un esercizio che viene aggiunto spesso
@@ -2349,10 +2652,10 @@
       const id = progressRoutineId, name = progressRows[index];
       const routine = (await api("/api/routines")).find(r => r.id === id);
       if (!routine) return toast("Scheda non trovata.");
-      if (!confirm(`Aggiungere «${name}» in fondo alla scheda «${routine.name}»?`)) return;
-      const exercises = [...routine.exercises, { name, muscle_group: null, note: "" }];
-      await api(`/api/routines/${id}`, { method: "PUT", body: JSON.stringify({ name: routine.name, notes: routine.notes || "", exercises }) });
-      toast(`${name} aggiunto a ${routine.name}.`, "ok");
+      const put = (list) => api(`/api/routines/${id}`, { method: "PUT", body: JSON.stringify({ name: routine.name, notes: routine.notes || "", exercises: list }) });
+      const refresh = () => { if (currentTab === "stats" && progressRoutineId === id) loadProgressRoutine(); };
+      await put([...routine.exercises, { name, muscle_group: null, note: "" }]);
+      toast(`${name} aggiunto a ${routine.name}`, "ok", { label: "Annulla", run: guard(async () => { await put(routine.exercises); refresh(); }) });
       await loadProgressRoutine();
       loadRoutineCards();
     });
@@ -2362,14 +2665,14 @@
       const name = progressRows[index];
       routineScroll = window.scrollY;
       if (await loadProgressExercise(name)) {
-        showProgressPage("exercise");
+        showProgressPage("exercise", "in-next");
         window.scrollTo(0, 0);
         renderExerciseChart();   // dopo aver mostrato la pagina: da nascosto il grafico avrebbe dimensione zero
       }
     }
 
     function backToRoutine() {
-      showProgressPage("routine");
+      showProgressPage("routine", "in-back");
       window.scrollTo(0, routineScroll);
     }
 
@@ -2396,9 +2699,9 @@
       $("pe-trend").innerHTML = trend ? `${trend} <span class="text-muted">${esc(periodText(data.days))}</span>` : "";
       const heaviest = data.max_weight;
       $("pe-stats").innerHTML =
-        statTile("Record", fmtMetric(data.kind, data.record && data.record.value), data.record ? `<span class="text-muted">${esc(fmtDateIt(data.record.date))}</span>` : "")
-        + statTile("Peso max", heaviest ? `${fmtNum(heaviest.weight)} kg` : "–", heaviest ? `<span class="text-muted">per ${heaviest.duration !== null ? `${Number(heaviest.duration)} s` : Number(heaviest.reps)}</span>` : "")
-        + statTile("RIR medio", data.avg_rir === null ? "–" : fmtNum(data.avg_rir));
+        statTiles([["Record", fmtMetric(data.kind, data.record && data.record.value), data.record ? `<span class="text-muted">${esc(dateBrief(data.record.date))}</span>` : ""],
+          ["Peso max", heaviest ? `${fmtNum(heaviest.weight)} kg` : "–", heaviest ? `<span class="text-muted">per ${heaviest.duration !== null ? `${Number(heaviest.duration)} s` : Number(heaviest.reps)}</span>` : ""],
+          ["RIR medio", data.avg_rir === null ? "–" : fmtNum(data.avg_rir)]]);
       renderSessions(5);
       return true;
     });
@@ -2410,7 +2713,7 @@
         <div class="flex justify-between items-center gap-3 border-b border-soft" style="padding:10px 0">
           <span class="min-w-0">
             <span class="block text-sm font-semibold text-fg">${esc(compactSets(r.sets))}</span>
-            <span class="block text-xs text-muted mt-1">${esc(fmtDateIt(r.date))}, ${esc(r.routine)}</span>
+            <span class="block text-xs text-muted mt-1">${esc(dateBrief(r.date))} · ${esc(r.routine)}</span>
           </span>
           <span class="text-sm font-bold text-fg tabular-nums shrink-0">${esc(fmtMetric(kind, r.value))}</span>
         </div>`).join("") || "<p class='text-faint text-xs'>Mai svolto finora.</p>";
@@ -2426,11 +2729,12 @@
       // Volume e peso massimo hanno senso solo per gli esercizi con i pesi
       $("pe-metrics").classList.toggle("hidden", kind !== "kg");
       $("pe-metrics").innerHTML = segmentedHtml(EXERCISE_METRICS, exerciseMetric, "setExerciseMetric");
-      $("pe-chart-title").textContent = exerciseMetric === "value" ? METRIC_NAMES[kind]
-        : exerciseMetric === "volume" ? "Volume per seduta" : "Peso massimo";
+      $("pe-chart-title").textContent = METRIC_NAMES[kind];
+      $("pe-chart-title").classList.toggle("hidden", kind === "kg");   // con i pesi lo dice già il selettore
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
       $("pe-chart-card").classList.toggle("hidden", !points.length);
-      if (!points.length || typeof Chart === "undefined") return;
+      if (!points.length) return;
+      if (typeof Chart === "undefined") return drawWhenReady(renderExerciseChart);
 
       // La scheda da cui si arriva è la linea principale; le altre sono punti vuoti di un altro colore.
       // Se in quella scheda l'esercizio non è mai stato fatto, la linea è quella della scheda più usata.
@@ -2477,24 +2781,26 @@
     // ============================ Tab Schede ============================
     // Due pagine: elenco (nell'ordine in cui le schede vengono proposte) → una scheda. Ogni modifica si salva subito.
     const loadRoutines = guard(async () => {
-      [routines, homeData] = await Promise.all([api("/api/routines"), api("/api/home")]);
-      renderRoutines();
+      await showFresh(["/api/routines", "/api/home"], (list, home) => {
+        routines = list.filter(r => !hiddenItems.has(`routine:${r.id}`));
+        homeData = home;
+        renderRoutines();
+      });
     });
 
-    function closeModal(id) { $(id).classList.add("hidden"); }
-
-    function showRoutinePage(open) {
+    function showRoutinePage(open, motion) {
       $("routines-main").classList.toggle("hidden", open);
       $("routine-page").classList.toggle("hidden", !open);
+      if (motion) playIn($(open ? "routine-page" : "routines-main"), motion);
     }
     const homeRoutine = (id) => homeData && homeData.routines.find(r => r.id === id);
     const upDownHtml = (handler, i, count, name) => [[-1, "↑", "Sposta su", i === 0], [1, "↓", "Sposta giù", i === count - 1]].map(([delta, symbol, label, off]) =>
       `<button type="button" onclick="${handler}(${i}, ${delta})" ${off ? "disabled" : ""} aria-label="${label}: ${esc(name)}" class="btn-secondary shrink-0" style="width:44px; height:44px; padding:0; font-size:17px; ${off ? "opacity:.3" : ""}">${symbol}</button>`).join("");
 
-    function routineMeta(id, count) {
-      const home = homeRoutine(id);
-      return [plural(count, "esercizio", "esercizi"), home && home.minutes ? fmtDuration(home.minutes * 60) : "",
-        home && home.last_start ? daysAgoText(home.last_start) : "mai fatta"].filter(Boolean).join(", ");
+    // «1 h 05 · 4 giorni fa»
+    function routineMeta(home) {
+      return !home || !home.last_start ? "mai fatta"
+        : [home.minutes ? shortDuration(home.minutes * 60) : "", daysAgoText(home.last_start)].filter(Boolean).join(" · ");
     }
 
     function renderRoutines() {
@@ -2503,7 +2809,7 @@
       $("routines-order").classList.toggle("hidden", !many);
       $("routines-order").textContent = routinesOrdering ? "Fine" : "Riordina";
       $("routines-hint").textContent = !routines.length ? "Crea la tua prima scheda, oppure importala da un file CSV."
-        : !many ? "" : routinesOrdering ? "Sposta le schede con le frecce." : "Le fai in quest'ordine, poi si ricomincia.";
+        : routinesOrdering ? "Sposta le schede con le frecce." : "";
       $("routines-hint").classList.toggle("hidden", !$("routines-hint").textContent);
 
       const next = homeData.next && homeData.next.id;
@@ -2518,12 +2824,11 @@
                 <span class="flex justify-between items-center gap-2"><span class="text-base font-bold text-fg truncate">${esc(r.name)}</span>${
                   isNext ? `<span class="text-xs font-semibold text-accent shrink-0">${trainedToday ? "prossima" : "oggi"}</span>` : ""}</span>
                 <span class="block text-xs text-fg-3 truncate" style="margin-top:2px">${esc(r.exercises.map(e => e.name).join(", "))}</span>
-                <span class="block text-xs text-muted" style="margin-top:2px">${esc(routinesOrdering ? plural(r.exercises.length, "esercizio", "esercizi") : routineMeta(r.id, r.exercises.length))}</span>
+                <span class="block text-xs text-muted" style="margin-top:2px">${esc(routineMeta(homeRoutine(r.id)))}</span>
               </span>
             </button>${routinesOrdering ? upDownHtml("moveRoutine", i, routines.length, r.name) : ""}
           </div></div>`;
       }).join("");
-      $("routines-swipe-hint").style.display = routines.length ? "" : "none";
       renderBalance();
     }
     function toggleRoutinesOrder() { routinesOrdering = !routinesOrdering; renderRoutines(); }
@@ -2534,7 +2839,6 @@
       const counts = routines.map(r => BUILD_AXES.map(group => r.exercises.filter(e => e.muscle_group === group).length));
       const totals = BUILD_AXES.map((_, i) => counts.reduce((sum, c) => sum + c[i], 0));
       const low = Math.min(...totals), lowGroups = BUILD_AXES.filter((_, i) => totals[i] === low);
-      const other = routines.reduce((sum, r) => sum + r.exercises.filter(e => !BUILD_AXES.includes(e.muscle_group)).length, 0);
       const grid = "display:grid; grid-template-columns:minmax(0,62px) repeat(6,minmax(0,1fr)); gap:4px; align-items:center";
       $("balance-table").innerHTML = `
         <div style="${grid}" class="text-center text-muted">${["", "Petto", "Spalle", "Bracc.", "Add.", "Gambe", "Dorso"].map(t => `<span style="font-size:clamp(9px,2.8vw,11px)">${t}</span>`).join("")}</div>
@@ -2543,8 +2847,6 @@
             `<span class="flex items-center justify-center text-sm font-bold" style="height:36px; border-radius:10px; ${n ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2)"}">${n || ""}</span>`).join("")}</button>`).join("")}
         <div style="${grid}; padding-top:8px" class="border-t border-line"><span class="text-xs text-muted">Totale</span>${totals.map(n =>
           `<span class="text-center text-base font-bold ${n === low && lowGroups.length < 3 ? "text-warn" : "text-fg"}">${n}</span>`).join("")}</div>`;
-      const lowText = lowGroups.length > 2 ? "" : low === 0 ? `Nessun esercizio per ${lowGroups.join(" e ")}. ` : `Meno present${lowGroups.length > 1 ? "i" : "e"}: ${lowGroups.join(" e ")}. `;
-      $("balance-note").textContent = `${lowText}È il numero di esercizi previsti in un giro completo${other ? `; altri ${other} non hanno un gruppo` : ""}.`;
     }
 
     const moveRoutine = guard(async (index, delta) => {
@@ -2556,12 +2858,18 @@
     });
 
     const deleteRoutine = guard(async (id) => {
-      const routine = routines.find(r => r.id === id);
-      if (!confirm(`Eliminare la scheda «${routine ? routine.name : ""}»? Gli allenamenti già registrati restano nello storico.`)) return;
-      await api(`/api/routines/${id}`, { method: "DELETE" });
-      showRoutinePage(false);
-      await loadRoutines();
-      toast("Scheda eliminata.", "ok");
+      await routineQueue;
+      const before = routines, opened = !$("routine-page").classList.contains("hidden");
+      const routine = before.find(r => r.id === id);
+      if (!routine) return;
+      openedRoutine = null;
+      if (opened) { showRoutinePage(false, "in-back"); window.scrollTo(0, routinesScroll); }
+      deleteWithUndo({
+        key: `routine:${id}`, message: `${routine.name} eliminata`, path: `/api/routines/${id}`,
+        remove() { routines = before.filter(r => r.id !== id); renderRoutines(); },
+        restore() { routines = before; renderRoutines(); },
+        after() { if (currentTab === "routines" && !openedRoutine) loadRoutines(); }
+      });
     });
 
     // ---- Una scheda ----
@@ -2572,12 +2880,13 @@
       exercisesOrdering = false;
       routinesScroll = window.scrollY;
       renderRoutinePage();
-      showRoutinePage(true);
+      showRoutinePage(true, "in-next");
       window.scrollTo(0, 0);
     }
     const backToRoutines = guard(async () => {
-      showRoutinePage(false);
+      showRoutinePage(false, "in-back");
       openedRoutine = null;
+      hideToast();
       await routineQueue;                    // un salvataggio ancora in corso deve comparire nell'elenco
       await loadRoutines();
       window.scrollTo(0, routinesScroll);
@@ -2588,15 +2897,15 @@
       const last = new Map((home ? home.exercises : []).map(e => [exKey(e.name), e.last]));
       if (list.length < 2) exercisesOrdering = false;
       $("routine-page").innerHTML = `
-        <div class="flex justify-between items-center">
-          <button type="button" onclick="backToRoutines()" class="link" style="font-size:15px; padding:10px 12px 10px 0">‹ Schede</button>
-          ${list.length > 1 ? `<button type="button" onclick="toggleExercisesOrder()" class="link" style="font-size:15px; padding:10px 0 10px 12px">${exercisesOrdering ? "Fine" : "Riordina"}</button>` : ""}
+        <div class="flex justify-between items-center" style="margin-top:-4px">
+          <button type="button" onclick="backToRoutines()" class="back" style="margin:0">‹ Schede</button>
+          ${list.length > 1 ? `<button type="button" onclick="toggleExercisesOrder()" class="link" style="font-size:15px; min-height:44px; padding-left:12px">${exercisesOrdering ? "Fine" : "Riordina"}</button>` : ""}
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3" style="margin-top:4px">
           <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${r.id === null ? "var(--brand)" : routineColor(r.id, routines)}"></span>
           <div class="min-w-0">
             <h2 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${esc(r.name)}</h2>
-            <p class="text-sm text-muted">${r.id === null ? "Aggiungi il primo esercizio per salvarla" : esc(capital(routineMeta(r.id, list.length)))}</p>
+            <p class="text-sm text-muted">${r.id === null ? "Aggiungi il primo esercizio per salvarla" : esc(capital(routineMeta(home)))}</p>
           </div>
         </div>
         ${r.notes ? `<p class="text-sm text-fg-3 whitespace-pre-wrap leading-relaxed">${esc(r.notes)}</p>` : ""}
@@ -2673,7 +2982,7 @@
       $("ed-name").value = isNew ? "" : openedRoutine.name;
       $("ed-notes").value = isNew ? "" : openedRoutine.notes || "";
       $("ed-save").textContent = isNew ? "Continua" : "Salva";
-      $("routine-modal").classList.remove("hidden");
+      openSheet("routine-modal");
       if (isNew) $("ed-name").focus();
     }
     const saveRoutineInfo = guard(async () => {
@@ -2686,7 +2995,7 @@
         exercisesOrdering = false;
         routinesScroll = 0;
         renderRoutinePage();
-        showRoutinePage(true);
+        showRoutinePage(true, "in-next");
         window.scrollTo(0, 0);
         openExerciseEditor(null);
         return;
@@ -2706,7 +3015,7 @@
       $("ex-remove").classList.toggle("hidden", index === null);
       renderExerciseGroups();
       loadExerciseSuggestions();
-      $("exercise-modal").classList.remove("hidden");
+      openSheet("exercise-modal");
       if (index === null) $("ex-name").focus();
     }
     function renderExerciseGroups() {
@@ -2736,7 +3045,7 @@
           $("rename-text").innerHTML = `<b>${esc(old)}</b> ha già ${plural(preview.sets, "serie", "serie")} in ${plural(preview.workouts, "allenamento", "allenamenti")}. Vuoi che diventino <b>${esc(name)}</b>?`
             + (others.length ? `<br><br>Il nome cambia anche in: ${esc(others.join(", "))}.` : "")
             + (preview.merges ? `<br><br><span class="text-warn font-semibold">«${esc(name)}» ha già un suo storico: i due verranno uniti e non potrai più separarli.</span>` : "");
-          $("rename-modal").classList.remove("hidden");
+          openSheet("rename-modal");
           return;
         }
       }
@@ -2768,11 +3077,16 @@
     const removeExercise = guard(async () => {
       const list = openedRoutine.exercises, { index } = editingExercise;
       if (list.length === 1) return toast("Una scheda deve avere almeno un esercizio. Se non ti serve più, eliminala.");
-      if (!confirm(`Togliere «${list[index].name}» dalla scheda? Le serie già registrate restano nello storico.`)) return;
-      list.splice(index, 1);
+      const routineId = openedRoutine.id, [removed] = list.splice(index, 1);
       closeModal("exercise-modal");
       renderRoutinePage();
-      await saveOpenedRoutine();
+      if (!await saveOpenedRoutine() || !openedRoutine) return;
+      toast(`${removed.name} tolto dalla scheda`, "undo", { label: "Annulla", run: () => {
+        if (!openedRoutine || openedRoutine.id !== routineId) return;
+        openedRoutine.exercises.splice(index, 0, removed);
+        renderRoutinePage();
+        saveOpenedRoutine();
+      } });
     });
 
     // Importazione CSV
@@ -2788,7 +3102,7 @@
     function openImport() {
       $("import-text").value = "";
       $("import-file").value = "";
-      $("import-modal").classList.remove("hidden");
+      openSheet("import-modal");
     }
 
     function fillImportTemplate() { $("import-text").value = CSV_TEMPLATE; }
@@ -2933,8 +3247,8 @@
       $("acc-name").value = me.display_name || "";
       $("acc-email").textContent = me.email;
       const verified = $("acc-verified");
-      verified.textContent = me.email_verified ? "✓ Email verificata" : "Email non ancora verificata";
-      verified.className = "text-xs " + (me.email_verified ? "text-good" : "text-warn");
+      verified.textContent = me.email_verified ? "" : "Email non ancora verificata";
+      verified.className = me.email_verified ? "hidden" : "text-xs text-warn";
       $("acc-resend").classList.toggle("hidden", me.email_verified);
       $("acc-admin").classList.toggle("hidden", !me.is_admin);
       $("acc-marketing").checked = !!me.marketing_opt_in;
@@ -2944,6 +3258,7 @@
 
     const saveDisplayName = guard(async () => {
       me = await api("/api/auth/me", { method: "PATCH", body: JSON.stringify({ display_name: $("acc-name").value }) });
+      cacheSet("/api/auth/me", me);
       $("acc-name").value = me.display_name || "";
       if (document.activeElement) document.activeElement.blur();
       toast(me.display_name ? "Nome salvato." : "Nome rimosso.", "ok");
@@ -2977,7 +3292,7 @@
     const exportData = guard(async () => {
       const data = await api("/api/auth/export");
       $("export-text").value = JSON.stringify(data, null, 2);
-      $("export-modal").classList.remove("hidden");
+      openSheet("export-modal");
     });
 
     const copyExport = guard(async () => {
@@ -2993,7 +3308,7 @@
     });
 
     const deleteAccount = guard(async () => {
-      if (!confirm("Eliminare DEFINITIVAMENTE il tuo account e tutti i tuoi dati? Non si può annullare.")) return;
+      if (!await showMessage("Eliminare l'account?", "Perdi per sempre allenamenti, serie, schede e peso. Non si può annullare.", "Elimina per sempre", { danger: true })) return;
       await post("/api/auth/delete-account", { password: $("del-password").value });
       $("del-password").value = "";
       forceLogout();
@@ -3015,8 +3330,9 @@
       activeNavBtn.classList.remove("text-faint");
       activeNavBtn.classList.add("text-brand");
       window.scrollTo(0, 0);
+      playIn($(`tab-${tab}`), "in-fade");
 
-      if (tab === "workout") await guard(refreshActiveWorkout)();
+      if (tab === "workout") await guard(openWorkoutTab)();
       if (tab === "history") await loadHistory();
       if (tab === "stats") { showProgressPage("main"); await switchStatsView(statsView); }
       if (tab === "routines") { showRoutinePage(false); openedRoutine = null; await routineQueue; await loadRoutines(); }
@@ -3027,8 +3343,39 @@
       }
     }
 
-    // Registrazione Service Worker per supporto offline
+    // Tocco fuori, Esc e trascinamento della maniglia chiudono la finestra in primo piano
+    document.addEventListener("click", (e) => { if (e.target.classList && e.target.classList.contains("sheet")) dismissSheet(e.target); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const top = openSheets().pop(); if (top) dismissSheet(top); } });
+    document.addEventListener("pointerdown", (e) => {
+      const grab = e.target.closest && e.target.closest(".sheet-grab");
+      if (!grab) return;
+      const box = grab.parentElement, startY = e.clientY;
+      let dy = 0;
+      grab.setPointerCapture(e.pointerId);
+      const move = (ev) => { dy = Math.max(0, ev.clientY - startY); box.style.transform = `translateY(${dy}px)`; };
+      const end = () => {
+        ["pointermove", "pointerup", "pointercancel"].forEach((name, i) => grab.removeEventListener(name, i ? end : move));
+        if (dy < 80 || !dismissSheet(box.parentElement)) box.style.transform = "";
+      };
+      grab.addEventListener("pointermove", move);
+      grab.addEventListener("pointerup", end);
+      grab.addEventListener("pointercancel", end);
+    });
+    // La tastiera copre il fondo dello schermo: la finestra le sale sopra
+    if (window.visualViewport) {
+      const fit = () => {
+        const hiddenPart = Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop);
+        document.documentElement.style.setProperty("--keyboard", `${hiddenPart > 80 ? Math.round(hiddenPart) : 0}px`);
+      };
+      visualViewport.addEventListener("resize", fit);
+      visualViewport.addEventListener("scroll", fit);
+    }
+
+    // Service Worker: apre l'app dalla copia sul telefono e avvisa quando ce n'è una più nuova
     if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", (e) => {
+        if (e.data && e.data.type === "new-version") toast("È pronta una versione nuova", "ok", { label: "Aggiorna", run: () => location.reload() });
+      });
       window.addEventListener("load", () => {
         // Registrato dalla radice (rotta /sw.js): da /static/ non controllerebbe la pagina "/"
         navigator.serviceWorker.register("/sw.js").catch(err => {
