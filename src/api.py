@@ -611,6 +611,7 @@ def _active_workout(user_id: int) -> dict:
         "notes": meta[3],
         "elapsed_seconds": max(0, meta[4] or 0),   # il timer dell'app riparte da qui
         "routine": routine_store.get_routine(user_id, routine_id) if routine_id else None,
+        "color_index": routine_store.color_index(user_id, routine_id) if routine_id else None,
         "sets": [
             {"id": s[5], "exercise": s[0], "order": s[1], "weight": s[2], "reps": s[3], "duration": s[4],
              "rir": s[6]}

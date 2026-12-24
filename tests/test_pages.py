@@ -40,3 +40,11 @@ def test_chart_library_is_loaded_only_on_demand(tmp_path):
     html = render_index(_site(tmp_path))
     assert 'window.CHART_SRC = "/static/vendor/chart.umd.js?v=' in html
     assert '<script src="/static/vendor/chart.umd.js' not in html
+
+
+def test_fonts_used_by_the_page_exist():
+    import re
+    from pathlib import Path
+    web = Path(__file__).resolve().parent.parent / "src" / "web"
+    fonts = set(re.findall(r"/static/(vendor/fonts/[^?\"]+)", (web / "index.html").read_text(encoding="utf-8")))
+    assert len(fonts) == 5 and all((web / f).is_file() for f in fonts)
