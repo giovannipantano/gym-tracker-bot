@@ -137,6 +137,14 @@ def get_routine(user_id: int, routine_id: int) -> dict | None:
     return next((r for r in list_routines(user_id) if r["id"] == routine_id), None)
 
 
+def color_index(user_id: int, routine_id: int) -> int | None:
+    """Posizione della scheda in ordine di creazione: decide il suo colore (routineColor in index.html)."""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT id FROM routines WHERE user_id = ? ORDER BY id", (user_id,)).fetchall()
+    ids = [row[0] for row in rows]
+    return ids.index(routine_id) if routine_id in ids else None
+
+
 def create_routine(user_id: int, name: str, notes: str, exercises: list[dict]) -> dict:
     name = _require_text(name, "Il nome della scheda", 50)
     notes = _clean_text(notes, 300)

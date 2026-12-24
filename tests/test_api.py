@@ -581,3 +581,23 @@ def test_page_is_compressed_and_versioned_files_are_cached(client):
     assert "immutable" in client.get("/static/vendor/tailwind.css?v=1").headers["cache-control"]
     assert "immutable" not in client.get("/static/manifest.json").headers.get("cache-control", "")
     assert client.get("/api/public-config").headers["cache-control"] == "no-store"
+
+
+def test_active_workout_has_the_color_of_its_routine(client, logged):
+    ids = [client.post("/api/routines", headers=logged, json={"name": n, "notes": "", "exercises": [{"name": "Squat"}]}).json()["id"]
+           for n in ("Uno", "Due")]
+    client.put("/api/routines/order", headers=logged, json={"ids": ids[::-1]})   # riordinando il colore non cambia
+    started = client.post("/api/workout/start", headers=logged, json={"routine_id": ids[1]}).json()
+    assert started["workout"]["color_index"] == 1
+    client.post("/api/workout/end", headers=logged)
+    free = client.post("/api/workout/start", headers=logged, json={"routine_id": None}).json()
+    assert free["workout"]["color_index"] is None
+
+
+def test_color_index_ignores_other_users(client):
+    a = auth(register(client, "a@example.com").json()["token"])
+    b = auth(register(client, "b@example.com").json()["token"])
+    routine = {"name": "Mia", "notes": "", "exercises": [{"name": "Squat"}]}
+    client.post("/api/routines", headers=a, json=routine)
+    rid = client.post("/api/routines", headers=b, json=routine).json()["id"]
+    assert client.post("/api/workout/start", headers=b, json={"routine_id": rid}).json()["workout"]["color_index"] == 0

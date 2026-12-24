@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="GymTracker" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#0E0F11" />
   <meta name="color-scheme" content="dark light" />
   <script>
     // Tema chiaro/scuro: si applica subito (prima del disegno della pagina) per evitare il lampo di colore sbagliato.
@@ -21,7 +21,7 @@
         var t = resolved();
         document.documentElement.setAttribute("data-theme", t);
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "light" ? "#F2F2F7" : "#000000");
+        if (m) m.setAttribute("content", t === "light" ? "#FFFFFF" : "#0E0F11");
         window.dispatchEvent(new CustomEvent("themechange", { detail: t }));
       }
       window.getThemePreference = function () { return pref; };
@@ -47,10 +47,20 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!--VENDOR-END-->
 
+  <link rel="preload" href="/static/vendor/fonts/barlow-400.woff2?v=1" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/vendor/fonts/barlow-700.woff2?v=1" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/vendor/fonts/barlow-condensed-700.woff2?v=1" as="font" type="font/woff2" crossorigin />
   <style>
-    /* Tipografia e finiture native iOS */
+    /* Barlow per i testi, Barlow Condensed per i numeri: file locali, licenza in vendor/fonts/OFL.txt */
+    @font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("/static/vendor/fonts/barlow-400.woff2?v=1") format("woff2"); }
+    @font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("/static/vendor/fonts/barlow-600.woff2?v=1") format("woff2"); }
+    @font-face { font-family: "Barlow"; font-weight: 700; font-display: swap; src: url("/static/vendor/fonts/barlow-700.woff2?v=1") format("woff2"); }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("/static/vendor/fonts/barlow-condensed-600.woff2?v=1") format("woff2"); }
+    @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("/static/vendor/fonts/barlow-condensed-700.woff2?v=1") format("woff2"); }
+    body, button, input, textarea { font-family: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .num { font-family: "Barlow Condensed", "Barlow", sans-serif; font-variant-numeric: tabular-nums lining-nums; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+      font-family: "Barlow", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
       -webkit-font-smoothing: antialiased;
       -webkit-tap-highlight-color: transparent;
       padding-top: env(safe-area-inset-top);
@@ -65,30 +75,39 @@
 
     /* ===== Colori del tema: valori scuri (predefiniti) e chiari ===== */
     :root {
-      --bg: #000000; --surface: #1C1C1E; --surface-2: #2C2C2E;
-      --surface-2-70: rgba(44,44,46,.7); --surface-2-60: rgba(44,44,46,.6); --surface-2-50: rgba(44,44,46,.5);
-      --fg: #ffffff; --fg-2: #e4e4e7; --fg-3: #d4d4d8; --muted: #a1a1aa; --faint: #71717a;
-      --line: rgba(255,255,255,.08); --soft: rgba(255,255,255,.05); --mid: rgba(255,255,255,.10);
-      --field-border: rgba(255,255,255,.06);
-      --accent: #60a5fa; --brand: #0A84FF; --danger: #f87171; --danger-soft: rgba(248,113,113,.8);
-      --warn: #fcd34d; --good: #34d399;
-      --nav-bg: rgba(0,0,0,.8);
-      --seg-bg: rgba(118,118,128,.24); --seg-on: #636366;
-      --chart-grid: rgba(255,255,255,.05); --chart-tick: #8E8E93; --chart-legend: #E5E5EA;
+      --bg: #0E0F11; --surface: #1A1C1F; --surface-2: #282B2F;
+      --surface-2-70: rgba(40,43,47,.7); --surface-2-60: rgba(40,43,47,.6); --surface-2-50: rgba(40,43,47,.5);
+      --fg: #ffffff; --fg-2: #e4e6e9; --fg-3: #d0d3d7; --muted: #a9aeb4; --faint: #868b92;
+      --line: rgba(255,255,255,.09); --soft: rgba(255,255,255,.07); --mid: rgba(255,255,255,.14);
+      --field-border: transparent;
+      --brand: #4DA3FF; --danger: #f87171; --danger-soft: rgba(248,113,113,.8);
+      --warn: #fcd34d; --good: #34d399; --trend: #FF9F0A;
+      --nav-bg: rgba(14,15,17,.86); --glass: rgba(30,32,36,.82); --glass-shadow: none;
+      --seg-bg: rgba(118,118,128,.24); --seg-on: #5b6067;
+      --chart-grid: rgba(255,255,255,.06); --chart-tick: #8f959c; --chart-legend: #e4e6e9;
+      /* Colore della scheda: lo imposta setDayColor(). Senza scheda, e nelle altre sezioni, resta neutro. */
+      --day: var(--fg); --on-day: var(--bg); --link: var(--fg); --glow: 55%;
       color-scheme: dark;
     }
     html[data-theme="light"] {
-      --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #EFEFF4;
-      --surface-2-70: rgba(239,239,244,.7); --surface-2-60: rgba(239,239,244,.6); --surface-2-50: rgba(239,239,244,.5);
-      --fg: #000000; --fg-2: #1c1c1e; --fg-3: #3a3a3c; --muted: #6c6c70; --faint: #8e8e93;
-      --line: rgba(0,0,0,.09); --soft: rgba(0,0,0,.06); --mid: rgba(0,0,0,.10);
-      --field-border: rgba(0,0,0,.10);
-      --accent: #0a63c9; --brand: #007AFF; --danger: #d70015; --danger-soft: rgba(215,0,21,.8);
-      --warn: #b25000; --good: #1e8e3e;
-      --nav-bg: rgba(249,249,249,.88);
-      --seg-bg: rgba(118,118,128,.12); --seg-on: #FFFFFF;
-      --chart-grid: rgba(0,0,0,.06); --chart-tick: #6c6c70; --chart-legend: #1c1c1e;
+      --bg: #FFFFFF; --surface: #F3F4F5; --surface-2: #E4E6E9;
+      --surface-2-70: rgba(228,230,233,.7); --surface-2-60: rgba(228,230,233,.6); --surface-2-50: rgba(228,230,233,.5);
+      --fg: #000000; --fg-2: #1c1e20; --fg-3: #3a3d41; --muted: #55595e; --faint: #6f747a;
+      --line: rgba(0,0,0,.09); --soft: rgba(0,0,0,.08); --mid: rgba(0,0,0,.13);
+      --brand: #0a6fe0; --danger: #d70015; --danger-soft: rgba(215,0,21,.8);
+      --warn: #a84b00; --good: #177a35; --trend: #a35a00;
+      --nav-bg: rgba(255,255,255,.88); --glass: rgba(255,255,255,.86); --glass-shadow: 0 6px 28px rgba(0,0,0,.08);
+      --seg-bg: rgba(118,118,128,.14); --seg-on: #FFFFFF; --glow: 60%;
+      --chart-grid: rgba(0,0,0,.07); --chart-tick: #6f747a; --chart-legend: #1c1e20;
       color-scheme: light;
+    }
+    html.has-day { --on-day: #000; --link: var(--day); }
+    html.has-day[data-theme="light"] { --link: #000; }
+    @supports (color: color-mix(in oklab, red, blue)) {
+      html.has-day[data-theme="light"] { --link: color-mix(in srgb, var(--day) 45%, #000); }   /* sul bianco i colori delle schede sono troppo chiari per un testo */
+      /* La luce colorata in alto: uno strato fisso dietro a tutto (background-attachment non funziona su iPhone) */
+      html.has-day body::before { content: ""; position: fixed; inset: 0 0 auto; height: 50vh; z-index: -1; pointer-events: none;
+        background: radial-gradient(120% 100% at 50% -8%, color-mix(in oklab, var(--day) var(--glow), var(--bg)), var(--bg) 100%); }
     }
     body { background: var(--bg); color: var(--fg); }
 
@@ -102,48 +121,50 @@
     .bg-nav { background-color: var(--nav-bg); }
     .text-fg { color: var(--fg); } .text-fg-2 { color: var(--fg-2); } .text-fg-3 { color: var(--fg-3); }
     .text-muted { color: var(--muted); } .text-faint { color: var(--faint); }
-    .text-accent { color: var(--accent); } .text-brand { color: var(--brand); }
+    .text-accent, .text-brand { color: var(--link); }
     .text-danger { color: var(--danger); } .text-danger-soft { color: var(--danger-soft); }
     .text-warn { color: var(--warn); } .text-good { color: var(--good); }
     .border-line { border-color: var(--line); } .border-soft { border-color: var(--soft); } .border-mid { border-color: var(--mid); }
     /* Calendario della schermata iniziale */
     .home-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; justify-items: center; align-items: center; }
     .home-grid > span { width: 100%; }
-    .home-day { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 5px auto; border-radius: 19px;
-                box-sizing: border-box; font-size: 15px; font-weight: 600; color: var(--fg); touch-action: manipulation; }
+    .home-day { font-family: "Barlow Condensed", "Barlow", sans-serif; font-variant-numeric: tabular-nums; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 5px auto; border-radius: 19px;
+                box-sizing: border-box; font-size: 20px; font-weight: 700; color: var(--fg); touch-action: manipulation; }
     button.home-day { margin: 0; width: 40px; height: 40px; border-radius: 20px; }
     @media (max-width: 360px) { button.home-day { width: 36px; height: 36px; } }
-    .home-today { box-shadow: inset 0 0 0 2px var(--brand); }
+    .home-today { box-shadow: inset 0 0 0 2px var(--fg); }
     .home-picked { box-shadow: 0 0 0 3px var(--fg); }
 
     /* Schermata di allenamento: numeri grandi modificabili e comandi comodi con una mano */
-    .aw-step { width: 68px; height: 58px; flex: none; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--line);
-               color: var(--fg); font-size: 19px; font-weight: 700; touch-action: manipulation; }
+    .aw-step, .aw-chip, .aw-number { font-family: "Barlow Condensed", "Barlow", sans-serif; font-variant-numeric: tabular-nums lining-nums; }
+    .aw-step { width: 68px; height: 58px; flex: none; border-radius: 20px; background: var(--surface-2); border: 0;
+               color: var(--fg); font-size: 25px; font-weight: 700; touch-action: manipulation; }
     .aw-step:active { transform: scale(.96); }
-    .aw-number { min-width: 0; background: transparent; border: 0; border-bottom: 2px dotted var(--faint); border-radius: 0; padding: 0; color: var(--fg);
-                 font-weight: 700; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: none; font-variant-numeric: tabular-nums; }
-    .aw-kg { font-size: 44px; }
-    .aw-number:focus { border-bottom: 2px solid var(--brand); }
+    .aw-number { min-width: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0; color: var(--fg);
+                 font-weight: 700; line-height: 1; text-align: center; outline: none; }
+    .aw-kg { font-size: 62px; }
+    .aw-number:focus { border-bottom-color: var(--day); }
     .aw-number::placeholder { color: var(--faint); }
-    .aw-chip { flex: 1; height: 44px; border-radius: 14px; background: var(--surface-2); color: var(--fg); font-size: 15px; font-weight: 600; touch-action: manipulation; }
+    .aw-chip { flex: 1; height: 44px; border-radius: 14px; background: var(--surface-2); color: var(--fg); font-size: 21px; font-weight: 600; touch-action: manipulation; }
     .aw-chip-on { background: var(--fg); color: var(--bg); }
     #aw-save:disabled { opacity: .6; }
-    #aw-nav { position: sticky; bottom: calc(49px + env(safe-area-inset-bottom)); z-index: 20; display: grid;
+    #aw-nav { background: transparent; position: sticky; bottom: calc(49px + env(safe-area-inset-bottom)); z-index: 20; display: grid;
               grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; padding: 8px 0; }
     .aw-go { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; font-size: 14px; font-weight: 600; touch-action: manipulation; }
-    @media (max-width: 360px) { .aw-step { width: 58px; font-size: 17px; } .aw-kg { font-size: 34px; } }
+    @media (max-width: 360px) { .aw-step { width: 58px; font-size: 22px; } .aw-kg { font-size: 52px; } }
     /* Sui telefoni bassi la barra degli esercizi scorre con la pagina: fissa, coprirebbe «Salva serie» */
     @media (max-height: 720px) { #aw-nav { position: static; } }
-    .aw-kg-wrap { position: relative; display: block; width: 122px; min-width: 0; }   /* il numero resta al centro, «kg» gli sta accanto */
-    .aw-kg-wrap input { width: 100%; }
-    .aw-kg-wrap span { position: absolute; left: 100%; bottom: 9px; margin-left: 3px; font-size: 14px; }
-    @media (max-width: 360px) { .aw-kg-wrap { width: 94px; } .aw-kg-wrap span { bottom: 6px; margin-left: 1px; font-size: 13px; } }
+    .aw-kg-wrap { position: relative; display: block; min-width: 0; }   /* il numero resta al centro, «kg» gli sta accanto: la larghezza la dà fitWeight() */
+    .aw-kg-wrap span { position: absolute; left: 100%; bottom: 11px; margin-left: 5px; font-size: 14px; }
+    @media (max-width: 360px) { .aw-kg-wrap span { bottom: 9px; margin-left: 1px; font-size: 13px; } }
+    /* La barra degli esercizi resta leggibile sopra ciò che scorre sotto */
+    .scrolled #aw-nav { background: var(--bg); }
     .in-workout #install-banner { display: none; }
 
     /* Testata di ogni schermata: stessa altezza ovunque, così i titoli non saltano passando da una all'altra */
     .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -4px; }
     .page-head .link { font-size: 15px; min-height: 44px; flex: none; }
-    .back { display: flex; align-items: center; min-height: 44px; margin-top: -4px; padding-right: 12px; font-size: 15px; font-weight: 600; color: var(--brand); }
+    .back { display: flex; align-items: center; min-height: 44px; margin-top: -4px; padding-right: 12px; font-size: 15px; font-weight: 600; color: var(--link); }
     .space-y-4 > .back + * { margin-top: 4px !important; }
     /* Icona «i»: si tocca su 44×44 senza allargare la riga */
     .info { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -13px -12px -13px -8px; vertical-align: middle; color: var(--muted); }
@@ -171,7 +192,7 @@
                  background: var(--surface); border-radius: 24px 24px 0 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom)); animation: sheet-up .26s cubic-bezier(.2,.8,.2,1); }
     .sheet-grab { height: 28px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
     .sheet-grab::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--seg-bg); }
-    .sheet-box .btn-primary, .sheet-box .btn-secondary, .sheet-box .btn-danger { min-height: 50px; font-size: 15px; }
+    .sheet-box .btn-primary, .sheet-box .btn-secondary, .sheet-box .btn-danger { min-height: 50px; font-size: 16px; }
     .sheet.closing { opacity: 0; transition: opacity .18s ease; }
     .sheet.closing .sheet-box { transform: translateY(100%); transition: transform .18s ease-in; }
     .sheet-open { overflow: hidden; }
@@ -184,8 +205,7 @@
              box-shadow: 0 8px 24px rgba(0,0,0,.3); animation: toast-in .2s ease; }
     .toast.hidden { display: none; }
     .toast-error { background: #C4001A; }
-    .toast button { flex: none; min-height: 44px; padding: 0 4px 0 12px; font-weight: 700; color: #7DB8FF; }
-    .toast-error button { color: #fff; }
+    .toast button { flex: none; min-height: 44px; padding: 0 4px 0 12px; font-weight: 700; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
     .in-workout .toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
     .sheet-open .toast, #app.hidden ~ .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 12px); }
     @keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
@@ -225,24 +245,31 @@
       width: 100%; background: var(--surface-2); border: 1px solid var(--field-border); border-radius: 16px;
       padding: 12px 14px; color: var(--fg); font-size: 16px; outline: none;
     }
-    .field:focus { border-color: #0A84FF; }
+    .field:focus { border-color: var(--link); }
     .field::placeholder { color: var(--faint); }
     .btn-primary {
-      width: 100%; background: #0A84FF; color: #fff; font-weight: 700; font-size: 15px;
-      border-radius: 16px; padding: 14px; transition: transform .1s;
+      width: 100%; background: var(--day); color: var(--on-day); font-weight: 700; font-size: 16px;
+      border-radius: 27px; padding: 14px; transition: transform .1s;
     }
-    .btn-primary:active { transform: scale(0.98); background: #0070e0; }
+    .btn-primary:active { transform: scale(0.98); opacity: .85; }
     .btn-secondary {
       background: var(--surface-2); color: var(--fg-2); font-weight: 600; font-size: 13px;
-      border-radius: 14px; padding: 10px 14px; border: 1px solid var(--line);
+      border-radius: 16px; padding: 10px 14px; border: 1px solid transparent;
     }
     .btn-secondary:active { transform: scale(0.97); }
     .btn-danger {
       width: 100%; background: rgba(239,68,68,0.15); color: var(--danger); font-weight: 700; font-size: 14px;
-      border-radius: 16px; padding: 12px;
+      border-radius: 27px; padding: 12px;
     }
-    .link { color: var(--brand); font-weight: 600; font-size: 13px; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 16px; }
+    .link { color: var(--link); font-weight: 600; font-size: 14px; }
+    .card { background: var(--surface); border: 1px solid transparent; border-radius: 28px; padding: 16px; }
+    .tile { background: var(--surface); border-radius: 22px; min-width: 0; }
+    /* Nella sezione Workout i riquadri lasciano intravedere la luce colorata */
+    #tab-workout .card { background: var(--glass); box-shadow: var(--glass-shadow); }
+    .logo { background: var(--day); color: var(--on-day); }
+    /* L'intestazione è trasparente finché non si scorre */
+    #app > header { background: transparent; border-bottom: 1px solid transparent; transition: background-color .15s ease; }
+    .scrolled #app > header { background: var(--nav-bg); border-bottom-color: var(--line); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
     .label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
   </style>
 </head>
@@ -260,7 +287,7 @@
   <div id="auth-screen" class="hidden fixed inset-0 z-40 bg-app overflow-y-auto px-5" style="padding-top: calc(env(safe-area-inset-top) + 2rem); padding-bottom: 3rem;">
     <div class="max-w-sm mx-auto space-y-6">
       <div class="flex flex-col items-center space-y-3 pt-4">
-        <div class="w-14 h-14 rounded-2xl bg-blue-500/20 flex items-center justify-center text-accent">
+        <div class="w-14 h-14 rounded-2xl logo flex items-center justify-center">
           <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
           </svg>
@@ -329,8 +356,8 @@
 
   <!-- ==================== APP ==================== -->
   <div id="app" class="hidden">
-    <header style="top: env(safe-area-inset-top)" class="sticky z-30 bg-nav backdrop-blur-xl border-b border-line px-5 py-3.5 flex items-center space-x-2">
-      <div class="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-accent">
+    <header style="top: env(safe-area-inset-top)" class="sticky z-30 px-5 py-3.5 flex items-center space-x-2">
+      <div class="w-8 h-8 rounded-full logo flex items-center justify-center">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
         </svg>
@@ -368,9 +395,9 @@
           <div class="flex justify-between items-center gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <span id="active-split-badge" class="text-base font-bold text-fg truncate"></span>
-              <span id="active-timer" class="text-sm text-muted tabular-nums shrink-0">00:00</span>
+              <span id="active-timer" class="num text-muted shrink-0" style="font-size:20px; font-weight:600">00:00</span>
             </div>
-            <button onclick="endWorkout()" class="bg-red-500/15 active:scale-95 text-danger text-sm font-semibold rounded-full transition shrink-0" style="height:40px; padding:0 16px">Termina</button>
+            <button onclick="endWorkout()" class="bg-surface-2 active:scale-95 text-fg text-sm font-semibold rounded-full transition shrink-0" style="height:42px; padding:0 18px">Termina</button>
           </div>
 
           <!-- Allenamento libero ancora vuoto -->
@@ -410,7 +437,7 @@
               <div class="flex justify-between items-center gap-2">
                 <button type="button" class="aw-step" onclick="stepReps(-1)" aria-label="Diminuisci">−</button>
                 <div class="text-center min-w-0">
-                  <input id="aw-reps" class="aw-number" style="width:96px; font-size:34px" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0" aria-label="Ripetizioni o secondi"
+                  <input id="aw-reps" class="aw-number" style="width:96px; font-size:50px" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0" aria-label="Ripetizioni o secondi"
                     onfocus="this.select()" oninput="editDraft({ reps: this.value })" onkeydown="if (event.key === 'Enter') this.blur()" />
                   <button type="button" id="aw-unit" class="text-xs text-muted block w-full" style="padding:8px 0 4px" onclick="toggleTimed()"></button>
                 </div>
@@ -430,7 +457,7 @@
               <button type="button" class="link" style="color:var(--muted); padding:10px 0" onclick="undoLastSet()">Annulla ultima</button>
             </div>
 
-            <div id="aw-nav" class="bg-app border-t border-line">
+            <div id="aw-nav">
               <button type="button" id="aw-prev" class="aw-go text-muted" onclick="goExercise(-1)"></button>
               <button type="button" id="aw-list" class="btn-secondary" style="min-height:42px" onclick="openWorkoutList()"></button>
               <button type="button" id="aw-next" class="aw-go text-brand" style="justify-content:flex-end" onclick="goExercise(1)"></button>
@@ -1178,6 +1205,7 @@
     }
 
     function resetState() {
+      setDayColor(null);
       routines = [];
       activeData = { active: false }; activeKnown = false; pendingSets = [];
       if (waitingDelete) { clearTimeout(waitingDelete.timer); waitingDelete = null; hideToast(); }
@@ -1400,6 +1428,12 @@
       const index = list.map(r => r.id).sort((a, b) => a - b).indexOf(id);
       return index < 0 ? FREE_COLOR : ROUTINE_COLORS[index % ROUTINE_COLORS.length];
     }
+    // Colore dell'interfaccia nella sezione Workout; null = neutro (allenamento libero e altre sezioni)
+    function setDayColor(color) {
+      const root = document.documentElement;
+      root.classList.toggle("has-day", !!color);
+      if (color) root.style.setProperty("--day", color); else root.style.removeProperty("--day");
+    }
     function daysAgoText(utc) {
       const days = Math.round((Date.parse(isoDay(new Date())) - Date.parse(localDay(utc))) / 864e5);
       return days <= 0 ? "oggi" : days === 1 ? "ieri" : `${days} giorni fa`;
@@ -1521,7 +1555,7 @@
       let html;
       if (showDone) {
         html = `<div>
-            <h3 class="text-xl font-bold text-fg">Oggi hai fatto ${esc(done.map(w => w.name).join(" e "))}</h3>
+            <h3 class="text-2xl font-bold tracking-tight text-fg">Oggi hai fatto ${esc(done.map(w => w.name).join(" e "))}</h3>
             <p class="text-sm text-muted mt-1">${done.map(w => esc(workoutDetails(w))).join("<br>")}</p>
           </div>`
           + (planned ? start(planned.id, planned.name, true) : "");
@@ -1529,16 +1563,19 @@
         const isPlanned = planned && chosen.id === planned.id;
         const info = routineMeta(chosen);
         html = `<div>
-            <h3 class="text-xl font-bold text-fg" style="overflow-wrap:anywhere">${isPlanned ? "Oggi tocca a" : "Oggi fai"} ${esc(chosen.name)}</h3>
+            <h3 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${isPlanned ? "Oggi tocca a" : "Oggi fai"} ${esc(chosen.name)}</h3>
             <p class="text-sm text-muted mt-1">${esc(capital(info))}</p>
           </div>
           <div class="space-y-2">${chosen.exercises.map(e => `<div class="flex justify-between items-center gap-3 text-sm">
-            <span class="text-fg min-w-0 truncate">${esc(e.name)}</span><span class="text-muted tabular-nums shrink-0">${e.last ? esc(formatSet(e.last)) : "–"}</span></div>`).join("")}</div>
+            <span class="text-fg min-w-0 truncate">${esc(e.name)}</span><span class="num text-muted shrink-0" style="font-size:18px; font-weight:600">${e.last ? esc(formatSet(e.last)) : "–"}</span></div>`).join("")}</div>
           ${start(chosen.id, chosen.name)}`;
       } else {
-        html = `<h3 class="text-xl font-bold text-fg">Allenamento libero</h3>${start(0, "allenamento libero")}`;
+        html = `<h3 class="text-2xl font-bold tracking-tight text-fg">Allenamento libero</h3>${start(0, "allenamento libero")}`;
       }
       $("home-card").innerHTML = html;
+
+      const shown = showDone ? list.find(r => r.id === done[done.length - 1].routine_id) : chosen;
+      if (currentTab === "workout" && !activeData.active) setDayColor(shown ? routineColor(shown.id) : null);
 
       const current = showDone ? undefined : chosen ? chosen.id : 0;
       const chips = [...list.map(r => ({ id: r.id, name: r.name, color: routineColor(r.id) })), { id: 0, name: "Libero", color: FREE_COLOR }]
@@ -1625,6 +1662,8 @@
 
       noView.classList.add("hidden");
       actView.classList.remove("hidden");
+      const colorIndex = activeData.color_index;   // il server la calcola come routineColor(): qui l'elenco delle schede può mancare
+      if (currentTab === "workout") setDayColor(Number.isInteger(colorIndex) ? ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length] : null);
       $("active-split-badge").textContent = activeData.split;
       startTimer(activeData.elapsed_seconds + (Date.now() - activeData.at) / 1000);
       const notesBox = $("workout-notes");
@@ -1647,6 +1686,17 @@
       } else renderExercise();
     }
 
+    // Il campo del peso è largo quanto il numero (le cifre occupano tutte lo stesso spazio, quello dello zero), così «kg» gli resta accanto
+    const measure = document.createElement("canvas").getContext("2d");
+    function fitWeight() {
+      const input = $("aw-weight");
+      input.style.fontSize = input.value.length > 4 && window.innerWidth <= 360 ? "42px" : "";   // «222,5» sui telefoni stretti
+      const style = getComputedStyle(input);
+      measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      input.style.width = `${Math.ceil(Math.max(44, measure.measureText((input.value || "0").replace(/\d/g, "0")).width + 14))}px`;
+    }
+    if (document.fonts) document.fonts.ready.then(() => { if (activeData.active) fitWeight(); });
+
     function renderExercise() {
       const s = exerciseState(), names = workoutExercises();
       const index = names.findIndex(n => exKey(n) === s.key);
@@ -1654,7 +1704,7 @@
 
       $("aw-segments").innerHTML = names.map((n, i) => `
         <button type="button" onclick="goExercise(${i - index})" aria-label="${esc(n)}" class="flex-1" style="height:28px; min-width:0">
-          <span class="block" style="height:5px; border-radius:3px; background:${i === index ? "var(--fg)" : todaySets(n).length ? "var(--brand)" : "var(--seg-bg)"}"></span>
+          <span class="block" style="height:5px; border-radius:3px; background:${i === index || todaySets(n).length ? "var(--day)" : "var(--mid)"}${i === index ? "" : "; opacity:.5"}"></span>
         </button>`).join("");
       $("aw-name").textContent = names[index];
       $("aw-note").textContent = inRoutine ? inRoutine.note : "Fuori scheda";
@@ -1666,6 +1716,7 @@
       // Il valore si riscrive solo se cambia: così il cursore non salta mentre l'utente scrive
       const setValue = (id, value) => { if ($(id).value !== value) $(id).value = value; };
       setValue("aw-weight", s.weight);
+      fitWeight();
       setValue("aw-reps", s.reps);
       const kg = parseKg(s.weight);
       [["aw-minus", -1, "Togli"], ["aw-plus", 1, "Aggiungi"]].forEach(([id, direction, verb]) => {
@@ -1933,15 +1984,15 @@
       const date = new Date(w.start.replace(" ", "T") + "Z");
       const info = [w.seconds === null ? "" : fmtDuration(w.seconds), plural(w.sets, "serie", "serie"), w.volume > 0 ? `${fmtNum(Math.round(w.volume))} kg` : ""].filter(Boolean).join(", ");
       return `<div class="swipe" style="border-radius:20px"><div class="swipe-bg">Elimina</div>
-        <button type="button" class="swipe-fg w-full flex items-center gap-3 text-left" style="background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:11px 14px 11px 11px" data-swipe="workout" data-arg="${Number(w.id)}" onclick="openHistoryWorkout(${Number(w.id)})">
+        <button type="button" class="swipe-fg w-full flex items-center gap-3 text-left" style="background:var(--surface); border:1px solid transparent; border-radius:20px; padding:11px 14px 11px 11px" data-swipe="workout" data-arg="${Number(w.id)}" onclick="openHistoryWorkout(${Number(w.id)})">
           <span class="shrink-0 flex flex-col items-center justify-center" style="width:48px; height:54px; border-radius:14px; background:${historyColor(w.routine_id)}; color:#000">
             <span class="text-xs font-semibold" style="line-height:1.2">${WEEKDAYS[(date.getDay() + 6) % 7]}</span>
-            <span class="text-xl font-bold" style="line-height:1.1">${date.getDate()}</span>
+            <span class="num font-bold" style="font-size:24px; line-height:1">${date.getDate()}</span>
           </span>
           <span class="flex-1 min-w-0">
             <span class="flex justify-between items-center gap-2">
               <span class="text-base font-bold text-fg truncate">${esc(w.name)}</span>
-              <span class="text-sm shrink-0 tabular-nums">${w.volume_change ? percentHtml(w.volume_change) : ""}</span>
+              <span class="num shrink-0" style="font-size:18px">${w.volume_change ? percentHtml(w.volume_change) : ""}</span>
             </span>
             <span class="block text-xs text-muted truncate" style="margin-top:2px">${esc(info)}</span>
           </span>
@@ -2049,7 +2100,7 @@
           : percentHtml(Math.round((now - old) / old * 100));
         const bar = (value, color, bold) => `<div class="flex items-center gap-3" style="margin-top:6px">
           <div class="flex-1 min-w-0"><div style="height:12px; border-radius:5px; background:${color}; width:${(value / max * 100).toFixed(1)}%"></div></div>
-          <span class="text-sm tabular-nums text-right shrink-0 ${bold ? "font-bold text-fg" : "text-muted"}" style="width:86px">${esc(format(value))}</span></div>`;
+          <span class="num text-right shrink-0 ${bold ? "font-bold text-fg" : "text-muted"}" style="width:86px; font-size:18px; line-height:1.2">${esc(format(value))}</span></div>`;
         return `<div><div class="flex justify-between items-center text-sm"><span class="font-semibold text-fg">${label}</span>${delta}</div>
           ${bar(now, "var(--brand)", true)}${p.workouts ? bar(old, "var(--faint)", false) : ""}</div>`;
       };
@@ -2311,9 +2362,9 @@
             if (amount) delta = `<span class="${diff > 0 ? "text-good" : "text-warn"} font-semibold">${diff > 0 ? "+" : "−"}${amount}${absolute ? "" : "%"}</span>`;
           }
         }
-        return `<div class="bg-surface border border-line rounded-2xl" style="padding:14px; min-width:0">
+        return `<div class="tile" style="padding:14px 16px">
           <div class="flex justify-between items-center gap-2 text-xs"><span class="text-muted">${esc(label)}</span>${delta}</div>
-          <div class="text-xl font-bold text-fg mt-1 tabular-nums" style="white-space:nowrap">${esc(format(c[key]))}</div></div>`;
+          <div class="num font-bold text-fg mt-1" style="white-space:nowrap; font-size:32px; line-height:1.1">${esc(format(c[key]))}</div></div>`;
       };
       const time = (s) => s > 0 ? fmtDuration(s).replace(/( h \d+) min/, "$1") : "–";   // «11 h 55»: più corto
       $("ps-tiles").innerHTML = tile("Allenamenti", "workouts", fmtNum, true) + tile("Tempo", "seconds", time)
@@ -2350,8 +2401,8 @@
       };
       const datasets = [{
         type: strength ? "line" : "bar", label: names[metric], data: values, yAxisID: "y1", order: 2,
-        borderColor: "#0A84FF", borderWidth: strength ? 2.5 : 0, pointRadius: strength ? 2.5 : 0, spanGaps: true,
-        backgroundColor: strength ? "#0A84FF" : weeks.map((_, i) => i === weeks.length - 1 ? "#0A84FF" : "rgba(10, 132, 255, 0.45)"),
+        borderColor: "#4DA3FF", borderWidth: strength ? 2.5 : 0, pointRadius: strength ? 2.5 : 0, spanGaps: true,
+        backgroundColor: strength ? "#4DA3FF" : weeks.map((_, i) => i === weeks.length - 1 ? "#4DA3FF" : "rgba(77, 163, 255, 0.45)"),
         borderRadius: 4
       }];
       if (kilos.length) {
@@ -2409,7 +2460,7 @@
           <div class="flex justify-between items-center gap-3">
             <span class="text-sm font-semibold text-fg min-w-0 truncate">${esc(e.name)}</span>
             <span class="shrink-0 tabular-nums"><span class="text-xs text-muted">${esc(fmtNum(e.value))} kg</span>${
-              e.ratio === null ? "" : `<span class="text-sm font-bold text-fg" style="margin-left:10px">${esc(e.ratio.toLocaleString("it-IT", { minimumFractionDigits: 2 }))}×</span>`}</span>
+              e.ratio === null ? "" : `<span class="num font-bold text-fg" style="margin-left:10px; font-size:21px">${esc(e.ratio.toLocaleString("it-IT", { minimumFractionDigits: 2 }))}×</span>`}</span>
           </div>
           <div class="bg-surface-2 rounded-full overflow-hidden" style="height:6px; margin-top:7px"><div class="h-full rounded-full" style="background:var(--brand); width:${(e.value / max * 100).toFixed(1)}%"></div></div>
         </div>`).join("");
@@ -2481,13 +2532,13 @@
         const diff = Math.round((lastTrend - trend[baseIndex]) * 10) / 10;
         trendText += ` · ${diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmtNum(Math.abs(diff))} kg in 30 giorni`;
       }
-      summary.innerHTML = `<span style="color:${TREND_COLOR}; font-weight:600">${esc(trendText)}</span>`;
+      summary.innerHTML = `<span style="color:var(--trend); font-size:20px; font-weight:600" class="num">${esc(trendText)}</span>`;
 
       $("bw-list").innerHTML = list.slice(-7).reverse().map(w => `
         <div class="swipe swipe-row"><div class="swipe-bg">Elimina</div>
         <div class="swipe-fg flex justify-between items-center text-sm text-fg-3 border-b border-soft" style="background:var(--surface); min-height:44px" data-swipe="weight" data-arg="${esc(w.date)}">
           <span>${esc(fmtDateIt(w.date))}</span>
-          <span class="flex items-center gap-3"><span class="font-semibold tabular-nums">${esc(fmtNum(w.weight_kg))} kg</span>
+          <span class="flex items-center gap-3"><span class="num font-semibold" style="font-size:18px">${esc(fmtNum(w.weight_kg))} kg</span>
             <button type="button" onclick='deleteBodyWeight(${JSON.stringify(w.date)})' class="text-danger-soft" style="width:44px; height:40px; margin-right:-14px" aria-label="Elimina misurazione">✕</button></span>
         </div></div>
       `).join("");
@@ -2598,9 +2649,9 @@
     // Riquadri affiancati [etichetta, valore, nota]; la riga della nota c'è solo se serve ad almeno uno
     function statTiles(tiles) {
       const notes = tiles.some(t => t[2]);
-      return tiles.map(([label, value, note]) => `<div class="bg-surface border border-line rounded-2xl" style="padding:12px 9px; min-width:0">
+      return tiles.map(([label, value, note]) => `<div class="tile" style="padding:12px">
         <div class="tile-label text-muted">${esc(label)}</div>
-        <div class="font-bold text-fg text-base mt-1 tabular-nums" style="white-space:nowrap">${esc(value)}</div>
+        <div class="num font-bold text-fg mt-1" style="white-space:nowrap; font-size:23px; line-height:1.1">${esc(value)}</div>
         ${notes ? `<div class="text-xs mt-1">${note || "&nbsp;"}</div>` : ""}</div>`).join("");
     }
 
@@ -2614,7 +2665,7 @@
           </span>
           ${sparkSvg(e.points, color)}
           <span class="text-right shrink-0" style="width:74px">
-            <span class="block text-sm font-bold text-fg tabular-nums">${esc(fmtMetric(e.kind, e.value))}</span>
+            <span class="num block font-bold text-fg" style="font-size:19px; line-height:1.15">${esc(fmtMetric(e.kind, e.value))}</span>
             ${e.direction ? `<span class="block text-xs mt-1">${trendHtml(e)}</span>` : ""}
           </span>
         </button>`;
@@ -2715,7 +2766,7 @@
             <span class="block text-sm font-semibold text-fg">${esc(compactSets(r.sets))}</span>
             <span class="block text-xs text-muted mt-1">${esc(dateBrief(r.date))} · ${esc(r.routine)}</span>
           </span>
-          <span class="text-sm font-bold text-fg tabular-nums shrink-0">${esc(fmtMetric(kind, r.value))}</span>
+          <span class="num font-bold text-fg shrink-0" style="font-size:19px">${esc(fmtMetric(kind, r.value))}</span>
         </div>`).join("") || "<p class='text-faint text-xs'>Mai svolto finora.</p>";
       $("pe-all").classList.toggle("hidden", recent.length <= limit);
       $("pe-all").textContent = `Vedi tutte (${recent.length})`;
@@ -2748,7 +2799,7 @@
       const margin = Math.max(1, (lastDay - firstDay) * 0.03);                 // i punti ai bordi restano interi
       const unit = exerciseMetric === "value" ? kind : "kg";
       const datasets = ids.map((id, i) => {
-        const color = i === 0 ? "#0A84FF" : OTHER_ROUTINE_COLORS[(i - 1) % OTHER_ROUTINE_COLORS.length];
+        const color = i === 0 ? "#4DA3FF" : OTHER_ROUTINE_COLORS[(i - 1) % OTHER_ROUTINE_COLORS.length];
         return {
           label: byRoutine.get(id)[0].routine,
           data: byRoutine.get(id).map(p => ({ x: dayNumber(p.date), y: p[exerciseMetric] })),
@@ -2817,9 +2868,9 @@
       $("routines-list").innerHTML = routines.map((r, i) => {
         const isNext = many && r.id === next && !routinesOrdering;
         return `<div class="swipe" style="border-radius:20px"><div class="swipe-bg">Elimina</div>
-          <div class="swipe-fg flex items-center gap-2" data-swipe="routine" data-arg="${Number(r.id)}" style="background:var(--surface); border:1px solid ${isNext ? "var(--brand)" : "var(--line)"}; border-radius:20px; padding:11px 12px 11px 11px">
+          <div class="swipe-fg flex items-center gap-2" data-swipe="routine" data-arg="${Number(r.id)}" style="background:var(--surface); border:1px solid ${isNext ? "var(--fg)" : "transparent"}; border-radius:20px; padding:11px 12px 11px 11px">
             <button type="button" onclick="openRoutine(${Number(r.id)})" class="flex-1 min-w-0 flex items-center gap-3 text-left">
-              <span class="shrink-0 flex items-center justify-center text-xl font-bold" style="width:48px; height:54px; border-radius:14px; background:${routineColor(r.id, routines)}; color:#000">${i + 1}</span>
+              <span class="shrink-0 flex items-center justify-center num font-bold" style="font-size:26px; width:48px; height:54px; border-radius:14px; background:${routineColor(r.id, routines)}; color:#000">${i + 1}</span>
               <span class="flex-1 min-w-0">
                 <span class="flex justify-between items-center gap-2"><span class="text-base font-bold text-fg truncate">${esc(r.name)}</span>${
                   isNext ? `<span class="text-xs font-semibold text-accent shrink-0">${trainedToday ? "prossima" : "oggi"}</span>` : ""}</span>
@@ -2844,9 +2895,9 @@
         <div style="${grid}" class="text-center text-muted">${["", "Petto", "Spalle", "Bracc.", "Add.", "Gambe", "Dorso"].map(t => `<span style="font-size:clamp(9px,2.8vw,11px)">${t}</span>`).join("")}</div>
         ${routines.map((r, i) => `<button type="button" onclick="openRoutine(${Number(r.id)})" class="w-full" style="${grid}" aria-label="${esc(r.name)}: ${BUILD_AXES.map((g, k) => `${g} ${counts[i][k]}`).join(", ")}">
           <span class="text-sm font-semibold text-fg text-left truncate">${esc(r.name)}</span>${counts[i].map(n =>
-            `<span class="flex items-center justify-center text-sm font-bold" style="height:36px; border-radius:10px; ${n ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2)"}">${n || ""}</span>`).join("")}</button>`).join("")}
+            `<span class="flex items-center justify-center num font-bold" style="font-size:19px; height:36px; border-radius:10px; ${n ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2)"}">${n || ""}</span>`).join("")}</button>`).join("")}
         <div style="${grid}; padding-top:8px" class="border-t border-line"><span class="text-xs text-muted">Totale</span>${totals.map(n =>
-          `<span class="text-center text-base font-bold ${n === low && lowGroups.length < 3 ? "text-warn" : "text-fg"}">${n}</span>`).join("")}</div>`;
+          `<span class="num text-center font-bold ${n === low && lowGroups.length < 3 ? "text-warn" : "text-fg"}">${n}</span>`).join("")}</div>`;
     }
 
     const moveRoutine = guard(async (index, delta) => {
@@ -2902,7 +2953,7 @@
           ${list.length > 1 ? `<button type="button" onclick="toggleExercisesOrder()" class="link" style="font-size:15px; min-height:44px; padding-left:12px">${exercisesOrdering ? "Fine" : "Riordina"}</button>` : ""}
         </div>
         <div class="flex items-center gap-3" style="margin-top:4px">
-          <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${r.id === null ? "var(--brand)" : routineColor(r.id, routines)}"></span>
+          <span class="shrink-0" style="width:14px; height:46px; border-radius:7px; background:${r.id === null ? "var(--fg)" : routineColor(r.id, routines)}"></span>
           <div class="min-w-0">
             <h2 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${esc(r.name)}</h2>
             <p class="text-sm text-muted">${r.id === null ? "Aggiungi il primo esercizio per salvarla" : esc(capital(routineMeta(home)))}</p>
@@ -2916,7 +2967,7 @@
               <button type="button" onclick="openExerciseEditor(${i})" class="flex-1 min-w-0 flex justify-between items-center gap-3 text-left" style="padding:10px 0; min-height:62px">
                 <span class="min-w-0"><span class="block text-base font-semibold text-fg" style="overflow-wrap:anywhere">${esc(e.name)}</span>
                   <span class="block text-xs text-muted" style="margin-top:2px">${esc([e.note, e.muscle_group].filter(Boolean).join(", "))}</span></span>
-                ${exercisesOrdering ? "" : `<span class="text-sm text-fg-3 tabular-nums shrink-0">${set ? esc(formatSet(set)) : "–"}</span>`}
+                ${exercisesOrdering ? "" : `<span class="num text-fg-3 shrink-0" style="font-size:18px; font-weight:600">${set ? esc(formatSet(set)) : "–"}</span>`}
               </button>${exercisesOrdering ? upDownHtml("moveExercise", i, list.length, e.name) : ""}
             </div>`;
           }).join("")}
@@ -3331,6 +3382,7 @@
       activeNavBtn.classList.add("text-brand");
       window.scrollTo(0, 0);
       playIn($(`tab-${tab}`), "in-fade");
+      if (tab !== "workout") setDayColor(null);
 
       if (tab === "workout") await guard(openWorkoutTab)();
       if (tab === "history") await loadHistory();
@@ -3342,6 +3394,9 @@
         renderAccount();
       }
     }
+
+    const markScrolled = () => document.body.classList.toggle("scrolled", window.scrollY > 4);
+    window.addEventListener("scroll", markScrolled, { passive: true });
 
     // Tocco fuori, Esc e trascinamento della maniglia chiudono la finestra in primo piano
     document.addEventListener("click", (e) => { if (e.target.classList && e.target.classList.contains("sheet")) dismissSheet(e.target); });

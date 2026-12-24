@@ -1,4 +1,4 @@
-const CACHE_NAME = "gym-tracker-cache-v6";
+const CACHE_NAME = "gym-tracker-cache-v7";
 const SHELL = "/";
 const STATIC_ASSETS = ["/static/manifest.json", "/static/icons/icon-192.png", "/static/icons/favicon-32.png"];
 
@@ -56,8 +56,12 @@ async function openShell(event) {
   }
   event.waitUntil(update.then(async ({ changed }) => {
     if (!changed) return;
-    const clients = await self.clients.matchAll({ type: "window" });
-    clients.forEach((client) => client.postMessage({ type: "new-version" }));
+    // Con una rete veloce il controllo finisce prima che la pagina sia aperta: la si aspetta per qualche secondo
+    for (let i = 0; i < 20; i++) {
+      const client = await self.clients.get(event.resultingClientId);
+      if (client) return client.postMessage({ type: "new-version" });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   }).catch(() => {}));
   return saved;
 }
