@@ -295,7 +295,7 @@ class Coach:
         weights = list_weights(user_id)
         self.body = weights[-1]["weight_kg"] if weights else None
         self.notes: dict[str, str] = {}
-        for routine in self.routines:
+        for routine in sorted(self.routines, key=lambda r: not r["active"]):   # prima le note delle schede in uso
             for e in routine["exercises"]:
                 if e["note"] and "range" not in parse_note(self.notes.get(_key(e["name"]), "")):
                     self.notes[_key(e["name"])] = e["note"]

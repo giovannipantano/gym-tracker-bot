@@ -154,6 +154,14 @@
     @media (max-width: 360px) { .aw-step { width: 58px; font-size: 22px; } .aw-kg { font-size: 52px; } }
     /* Sui telefoni bassi la barra degli esercizi scorre con la pagina: fissa, coprirebbe «Salva serie» */
     @media (max-height: 720px) { #aw-nav { position: static; } }
+    /* Sui telefoni stretti, con frecce e interruttore, il numero lascia il posto al nome */
+    @media (max-width: 360px) { .rt-editing .rt-num { display: none; } }
+    /* Interruttore: area di tocco alta 44 */
+    .switch { flex: none; width: 52px; height: 44px; padding: 6px 0; touch-action: manipulation; }
+    .switch span { display: block; width: 52px; height: 32px; border-radius: 16px; padding: 3px; background: #7a8087; transition: background-color .15s ease; }
+    .switch span::before { content: ""; display: block; width: 26px; height: 26px; border-radius: 13px; background: #fff; transition: transform .15s ease; }
+    .switch[aria-checked="true"] span { background: #1E9E6A; }
+    .switch[aria-checked="true"] span::before { transform: translateX(20px); }
     .coach-tip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; border-radius: 18px; text-align: left; background: var(--surface-2); }
     .coach-tip.hidden { display: none; }
     .coach-row { display: block; width: 100%; padding: 9px 0; text-align: left; border-top: 1px solid var(--soft); }
@@ -618,6 +626,7 @@
           </div>
           <p id="routines-hint" class="text-sm text-muted" style="margin-top:0"></p>
           <div id="routines-list" class="space-y-2" style="margin-top:8px"></div>
+          <div id="routines-off" class="hidden space-y-2"></div>
           <div>
             <button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="openRoutineEditor(true)">Nuova scheda</button>
             <button type="button" class="link w-full" style="font-size:15px; padding:14px 0 6px" onclick="openImport()">Importa da CSV</button>
@@ -976,7 +985,9 @@
     let exerciseMetric = "value";   // value | volume | max_weight
     let openedRoutine = null;     // copia della scheda aperta; id null = nuova, non ancora salvata
     let creatingRoutine = false;
-    let routinesOrdering = false; // frecce visibili nell'elenco delle schede
+    let routinesOrdering = false; // frecce e interruttori visibili nell'elenco delle schede
+    let inactiveOpen = false;     // sezione «Non attive» aperta
+    let switchVersion = 0;       // ultimo tocco su un interruttore
     let exercisesOrdering = false;
     let routinesScroll = 0;
     let routineQueue = Promise.resolve();   // salvataggi in fila
@@ -1262,7 +1273,7 @@
       progressRows = [];
       exerciseData = null;
       draftsWorkoutId = null;
-      openedRoutine = null; routinesOrdering = false;
+      openedRoutine = null; routinesOrdering = false; inactiveOpen = false;
       homeData = null; homeChoice = null; homeMonth = null; homeDay = null;
       suggestionsLoaded = false;
       setIndex = {};
@@ -1615,7 +1626,10 @@
           ${start(chosen.id, chosen.name)}
           ${chosen.exercises.some(e => e.coach) ? `<button type="button" onclick="toggleCoachHold()" class="link w-full" style="min-height:44px; margin-top:4px; color:var(--muted)">${coachHold ? "Usa i consigli del coach" : "Oggi tieni i pesi di prima"}</button>` : ""}`;
       } else {
-        html = `<h3 class="text-2xl font-bold tracking-tight text-fg">Allenamento libero</h3>${start(0, "allenamento libero")}`;
+        const allOff = list.length && !list.some(isActive);
+        html = `<div><h3 class="text-2xl font-bold tracking-tight text-fg">${allOff ? "Nessuna scheda attiva" : "Allenamento libero"}</h3>
+            ${allOff ? `<p class="text-sm text-muted mt-1">Attivane una in Schede, oppure fai un allenamento libero.</p>` : ""}</div>${start(0, "allenamento libero")}
+            ${allOff ? `<button type="button" onclick="switchTab('routines')" class="btn-secondary w-full" style="min-height:46px">Vai alle schede</button>` : ""}`;
       }
       $("home-card").innerHTML = html;
 
@@ -1623,7 +1637,7 @@
       if (currentTab === "workout" && !activeData.active) setDayColor(shown ? routineColor(shown.id) : null);
 
       const current = showDone ? undefined : chosen ? chosen.id : 0;
-      const chips = [...list.map(r => ({ id: r.id, name: r.name, color: routineColor(r.id) })), { id: 0, name: "Libero", color: FREE_COLOR }]
+      const chips = [...list.filter(isActive).map(r => ({ id: r.id, name: r.name, color: routineColor(r.id) })), { id: 0, name: "Libero", color: FREE_COLOR }]
         .filter(c => c.id !== current);
       $("home-others").innerHTML = !chips.length ? "" : `<div class="flex flex-wrap gap-2">${chips.map(c => `<button type="button" onclick="chooseRoutine(${c.id})" class="btn-secondary flex items-center gap-2 min-w-0" style="min-height:44px; max-width:100%">
           <span class="shrink-0" style="width:9px; height:9px; border-radius:5px; background:${c.color}"></span><span class="truncate">${esc(c.name)}</span></button>`).join("")}</div>`;
@@ -3040,6 +3054,8 @@
       $("routine-page").classList.toggle("hidden", !open);
       if (motion) playIn($(open ? "routine-page" : "routines-main"), motion);
     }
+    const isActive = (r) => r.active !== false;   // i dati salvati dalla versione precedente non hanno il campo
+    const switchHtml = (r) => `<button type="button" role="switch" aria-checked="${isActive(r)}" aria-label="${esc(r.name)} nel giro" class="switch" onclick="toggleRoutineActive(${Number(r.id)})"><span></span></button>`;
     const homeRoutine = (id) => homeData && homeData.routines.find(r => r.id === id);
     const upDownHtml = (handler, i, count, name) => [[-1, "↑", "Sposta su", i === 0], [1, "↓", "Sposta giù", i === count - 1]].map(([delta, symbol, label, off]) =>
       `<button type="button" onclick="${handler}(${i}, ${delta})" ${off ? "disabled" : ""} aria-label="${label}: ${esc(name)}" class="btn-secondary shrink-0" style="width:44px; height:44px; padding:0; font-size:17px; ${off ? "opacity:.3" : ""}">${symbol}</button>`).join("");
@@ -3051,45 +3067,81 @@
     }
 
     function renderRoutines() {
-      const many = routines.length > 1;
-      if (!many) routinesOrdering = false;
-      $("routines-order").classList.toggle("hidden", !many);
-      $("routines-order").textContent = routinesOrdering ? "Fine" : "Riordina";
+      const on = routines.filter(isActive), off = routines.filter(r => !isActive(r));
+      if (!routines.length) routinesOrdering = false;
+      $("routines-order").classList.toggle("hidden", !routines.length);
+      $("routines-order").textContent = routinesOrdering ? "Fine" : "Modifica";
       $("routines-hint").textContent = !routines.length ? "Crea la tua prima scheda, oppure importala da un file CSV."
-        : routinesOrdering ? "Sposta le schede con le frecce." : "";
+        : routinesOrdering ? "Le schede spente escono dal giro. Storico e progressi restano."
+        : !on.length ? "Nessuna scheda attiva: tocca Modifica per attivarne una." : "";
       $("routines-hint").classList.toggle("hidden", !$("routines-hint").textContent);
 
       const next = homeData.next && homeData.next.id;
       const trainedToday = !!workoutsByDay()[isoDay(new Date())];
-      $("routines-list").innerHTML = routines.map((r, i) => {
-        const isNext = many && r.id === next && !routinesOrdering;
+      const row = (r) => {
+        const isNext = on.length > 1 && r.id === next && !routinesOrdering, active = isActive(r);
         return `<div class="swipe" style="border-radius:20px"><div class="swipe-bg">Elimina</div>
           <div class="swipe-fg flex items-center gap-2" data-swipe="routine" data-arg="${Number(r.id)}" style="background:var(--surface); border:1px solid ${isNext ? "var(--fg)" : "transparent"}; border-radius:20px; padding:11px 12px 11px 11px">
             <button type="button" onclick="openRoutine(${Number(r.id)})" class="flex-1 min-w-0 flex items-center gap-3 text-left">
-              <span class="shrink-0 flex items-center justify-center num font-bold" style="font-size:26px; width:48px; height:54px; border-radius:14px; background:${routineColor(r.id, routines)}; color:#000">${i + 1}</span>
+              <span class="rt-num shrink-0 flex items-center justify-center num font-bold" style="font-size:26px; width:48px; height:54px; border-radius:14px; ${active ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2); color:var(--muted)"}">${active ? on.indexOf(r) + 1 : "–"}</span>
               <span class="flex-1 min-w-0">
                 <span class="flex justify-between items-center gap-2"><span class="text-base font-bold text-fg truncate">${esc(r.name)}</span>${
                   isNext ? `<span class="text-xs font-semibold text-accent shrink-0">${trainedToday ? "prossima" : "oggi"}</span>` : ""}</span>
+                ${routinesOrdering ? `<span class="block text-xs text-muted" style="margin-top:2px">${active ? "attiva" : "non attiva"}</span>` : `
                 <span class="block text-xs text-fg-3 truncate" style="margin-top:2px">${esc(r.exercises.map(e => e.name).join(", "))}</span>
-                <span class="block text-xs text-muted" style="margin-top:2px">${esc(routineMeta(homeRoutine(r.id)))}</span>
+                <span class="block text-xs text-muted" style="margin-top:2px">${esc(routineMeta(homeRoutine(r.id)))}</span>`}
               </span>
-            </button>${routinesOrdering ? upDownHtml("moveRoutine", i, routines.length, r.name) : ""}
+            </button>${routinesOrdering ? upDownHtml("moveRoutine", routines.indexOf(r), routines.length, r.name) + switchHtml(r) : ""}
           </div></div>`;
-      }).join("");
+      };
+      // Mentre si modifica l'elenco è unico, così l'ordine resta leggibile; altrimenti le schede spente stanno in fondo, chiuse
+      $("routines-list").classList.toggle("rt-editing", routinesOrdering);
+      $("routines-list").innerHTML = (routinesOrdering ? routines : on).map(row).join("");
+      $("routines-off").classList.toggle("hidden", routinesOrdering || !off.length);
+      $("routines-off").innerHTML = `<button type="button" onclick="toggleInactive()" aria-expanded="${inactiveOpen}" class="w-full flex justify-between items-center" style="min-height:48px; padding:0 4px">
+          <span class="text-base font-bold text-fg">Non attive (${off.length})</span><span class="text-sm font-semibold text-muted">${inactiveOpen ? "Nascondi" : "Mostra"}</span></button>
+        ${inactiveOpen ? off.map(row).join("") : ""}`;
       renderBalance();
     }
     function toggleRoutinesOrder() { routinesOrdering = !routinesOrdering; renderRoutines(); }
+    function toggleInactive() { inactiveOpen = !inactiveOpen; renderRoutines(); }
+
+    // L'interruttore si muove subito e il salvataggio segue, in fila con gli altri. Se non riesce torna com'era.
+    function toggleRoutineActive(id) {
+      const version = ++switchVersion, routine = routines.find(r => r.id === id);
+      if (!routine) return;
+      const active = !isActive(routine);
+      const show = (value) => {
+        routines = routines.map(r => r.id === id ? { ...r, active: value } : r);
+        if (openedRoutine && openedRoutine.id === id) openedRoutine.active = value;
+        if (openedRoutine) renderRoutinePage(); else renderRoutines();
+      };
+      show(active);
+      routineQueue = routineQueue.then(async () => {
+        try {
+          await api(`/api/routines/${id}/active`, { method: "PUT", body: JSON.stringify({ active }) });
+          const home = await api("/api/home");      // cambia anche la scheda in programma
+          if (version !== switchVersion) return;
+          homeData = home;
+          if (!openedRoutine) renderRoutines();
+        } catch (e) {
+          if (!e.silent) toast(e.message || "Errore");
+          show(!active);
+        }
+      });
+    }
 
     // Quanti esercizi per gruppo muscolare prevede ogni scheda (Build mostra invece le serie davvero fatte)
     function renderBalance() {
-      $("balance").classList.toggle("hidden", !routines.length);
-      const counts = routines.map(r => BUILD_AXES.map(group => r.exercises.filter(e => e.muscle_group === group).length));
+      const inUse = routines.filter(isActive);
+      $("balance").classList.toggle("hidden", !inUse.length);
+      const counts = inUse.map(r => BUILD_AXES.map(group => r.exercises.filter(e => e.muscle_group === group).length));
       const totals = BUILD_AXES.map((_, i) => counts.reduce((sum, c) => sum + c[i], 0));
       const low = Math.min(...totals), lowGroups = BUILD_AXES.filter((_, i) => totals[i] === low);
       const grid = "display:grid; grid-template-columns:minmax(0,62px) repeat(6,minmax(0,1fr)); gap:4px; align-items:center";
       $("balance-table").innerHTML = `
         <div style="${grid}" class="text-center text-muted">${["", "Petto", "Spalle", "Bracc.", "Add.", "Gambe", "Dorso"].map(t => `<span style="font-size:clamp(9px,2.8vw,11px)">${t}</span>`).join("")}</div>
-        ${routines.map((r, i) => `<button type="button" onclick="openRoutine(${Number(r.id)})" class="w-full" style="${grid}" aria-label="${esc(r.name)}: ${BUILD_AXES.map((g, k) => `${g} ${counts[i][k]}`).join(", ")}">
+        ${inUse.map((r, i) => `<button type="button" onclick="openRoutine(${Number(r.id)})" class="w-full" style="${grid}" aria-label="${esc(r.name)}: ${BUILD_AXES.map((g, k) => `${g} ${counts[i][k]}`).join(", ")}">
           <span class="text-sm font-semibold text-fg text-left truncate">${esc(r.name)}</span>${counts[i].map(n =>
             `<span class="flex items-center justify-center num font-bold" style="font-size:19px; height:36px; border-radius:10px; ${n ? `background:${routineColor(r.id, routines)}; color:#000` : "background:var(--surface-2)"}">${n || ""}</span>`).join("")}</button>`).join("")}
         <div style="${grid}; padding-top:8px" class="border-t border-line"><span class="text-xs text-muted">Totale</span>${totals.map(n =>
@@ -3156,6 +3208,9 @@
           </div>
         </div>
         ${r.notes ? `<p class="text-sm text-fg-3 whitespace-pre-wrap leading-relaxed">${esc(r.notes)}</p>` : ""}
+        ${r.id === null ? "" : `<div class="flex items-center gap-3" style="background:var(--surface); border-radius:20px; padding:8px 14px">
+          <span class="flex-1 min-w-0"><span class="block text-base font-bold text-fg">Nel giro</span>
+            <span class="block text-xs text-muted" style="margin-top:2px">${isActive(r) ? "Viene proposta a turno in Workout." : "Non viene proposta. Storico e progressi restano."}</span></span>${switchHtml(r)}</div>`}
         <div>
           ${list.map((e, i) => {
             const set = last.get(exKey(e.name));
@@ -3169,7 +3224,7 @@
           }).join("")}
           <button type="button" class="link" style="font-size:15px; padding:16px 0" onclick="openExerciseEditor(null)">+ Aggiungi un esercizio</button>
         </div>
-        ${r.id === null ? "" : `<button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="startFromRoutine()">${activeData.active ? "Torna all'allenamento in corso" : `Inizia ${esc(r.name)}`}</button>`}
+        ${r.id === null ? "" : `<button type="button" class="${isActive(r) || activeData.active ? "btn-primary" : "btn-secondary w-full"}" style="min-height:54px; font-size:16px" onclick="startFromRoutine()">${activeData.active ? "Torna all'allenamento in corso" : isActive(r) ? `Inizia ${esc(r.name)}` : "Inizia solo per oggi"}</button>`}
         <div class="flex justify-between items-center">
           <button type="button" class="link" style="font-size:14px; padding:12px 12px 12px 0" onclick="openRoutineEditor(false)">Nome e note</button>
           ${r.id === null ? "" : `<button type="button" class="text-sm font-semibold text-danger" style="padding:12px 0 12px 12px" onclick="deleteRoutine(${Number(r.id)})">Elimina scheda</button>`}

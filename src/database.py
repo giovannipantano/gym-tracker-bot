@@ -75,6 +75,7 @@ def init_db():
                 name TEXT NOT NULL COLLATE NOCASE,
                 notes TEXT NOT NULL DEFAULT '',
                 position INTEGER NOT NULL DEFAULT 0,
+                inactive_since TIMESTAMP,
                 UNIQUE (user_id, name)
             );
         """)
@@ -163,6 +164,11 @@ def init_db():
         # Nome facoltativo, usato solo per il saluto nella schermata iniziale
         if "display_name" not in user_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
+
+        # Scheda tolta dal giro: da quando (UTC). NULL = attiva
+        cursor.execute("PRAGMA table_info(routines)")
+        if "inactive_since" not in [col[1] for col in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE routines ADD COLUMN inactive_since TIMESTAMP")
 
         cursor.execute("PRAGMA table_info(workouts)")
         workout_cols = [col[1] for col in cursor.fetchall()]

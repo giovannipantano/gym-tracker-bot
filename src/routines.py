@@ -112,11 +112,12 @@ def list_routines(user_id: int) -> list[dict]:
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, name, notes, position FROM routines WHERE user_id = ? ORDER BY position, id",
+            "SELECT id, name, notes, position, inactive_since FROM routines WHERE user_id = ? ORDER BY position, id",
             (user_id,)
         )
         routines = [
-            {"id": r[0], "name": r[1], "notes": r[2], "position": r[3], "exercises": []}
+            {"id": r[0], "name": r[1], "notes": r[2], "position": r[3], "active": r[4] is None, "inactive_since": r[4],
+             "exercises": []}
             for r in cursor.fetchall()
         ]
         by_id = {r["id"]: r for r in routines}
@@ -184,6 +185,17 @@ def reorder_routines(user_id: int, routine_ids: list[int]) -> bool:
             [(position, routine_id, user_id) for position, routine_id in enumerate(routine_ids)]
         )
     return True
+
+
+def set_active(user_id: int, routine_id: int, active: bool) -> bool:
+    """Mette o toglie una scheda dal giro. Storico, posizione e obiettivi non cambiano. False se la scheda non è sua."""
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """UPDATE routines SET inactive_since = CASE WHEN ? THEN NULL ELSE COALESCE(inactive_since, CURRENT_TIMESTAMP) END
+               WHERE id = ? AND user_id = ?""",
+            (active, routine_id, user_id)
+        )
+        return cursor.rowcount > 0
 
 
 def delete_routine(user_id: int, routine_id: int) -> bool:
