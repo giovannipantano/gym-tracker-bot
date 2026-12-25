@@ -212,6 +212,25 @@ def test_full_workout_flow(client, logged):
     assert client.delete(f"/api/workouts/{hist[0]['id']}", headers=logged).status_code == 200
 
 
+def test_coach_goal_and_advice(client, logged):
+    goal = {"name": "Panca", "rep_min": 6, "rep_max": 10, "back_min": 8, "back_max": 12, "rir": 1, "step": 5}
+    assert client.get("/api/coach/goal", params={"name": "Panca"}).status_code == 401
+    assert client.put("/api/coach/goal", headers=logged, json=goal).json()["goal"]["saved"] is True
+    assert client.put("/api/coach/goal", headers=logged, json={**goal, "rep_min": 10}).status_code == 422
+    client.post("/api/workout/start", headers=logged, json={"routine_id": None})
+    client.post("/api/workout/sets", headers=logged, json={"exercise": "Panca", "sets": [{"weight": 80, "reps": 10, "rir": 1}]})
+    client.post("/api/workout/end", headers=logged)
+    first = client.get("/api/exercises/Panca/last", headers=logged).json()["coach"]["sets"][0]
+    assert (first["weight"], first["reps"]) == (85, 7)
+    # Un altro utente non vede né gli obiettivi né lo storico
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.get("/api/coach/goal", headers=other, params={"name": "Panca"}).json()["goal"]["saved"] is False
+    assert client.get("/api/exercises/Panca/last", headers=other).json() == {"found": False}
+    client.delete("/api/coach/goal", headers=other, params={"name": "Panca"})
+    assert client.get("/api/coach/goal", headers=logged, params={"name": "Panca"}).json()["goal"]["saved"] is True
+    assert client.delete("/api/coach/goal", headers=logged, params={"name": "Panca"}).json()["goal"]["saved"] is False
+
+
 def test_free_workout(client, logged):
     r = client.post("/api/workout/start", headers=logged, json={"routine_id": None})
     assert r.json()["split"] == "Allenamento libero"

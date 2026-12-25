@@ -81,4 +81,10 @@ def rename_exercise(user_id: int, name: str, new_name: str) -> dict:
             names = {_key(n): n for n in (cleaned if _key(n) == old else n for n in json.loads(saved[0]))}
             cursor.execute("UPDATE users SET strength_exercises = ? WHERE id = ?",
                            (json.dumps(list(names.values()), ensure_ascii=False), user_id))
+
+        # Gli obiettivi del coach seguono il nome; se il nuovo nome ne ha già di suoi, restano quelli
+        if old != new:
+            cursor.execute("UPDATE OR IGNORE exercise_goals SET exercise_key = ? WHERE user_id = ? AND exercise_key = ?",
+                           (new, user_id, old))
+            cursor.execute("DELETE FROM exercise_goals WHERE user_id = ? AND exercise_key = ?", (user_id, old))
     return {"name": cleaned, "sets": renamed_sets}

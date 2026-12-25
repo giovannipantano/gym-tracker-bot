@@ -218,6 +218,7 @@ def delete_user(user_id: int) -> bool:
         )
         cursor.execute("DELETE FROM routines WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM body_weights WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM exercise_goals WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM email_tokens WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
@@ -230,6 +231,10 @@ def export_user_data(user_id: int) -> dict:
     with get_connection() as conn:
         body_rows = conn.execute(
             "SELECT measured_on, weight_kg FROM body_weights WHERE user_id = ? ORDER BY measured_on", (user_id,)
+        ).fetchall()
+        goals = conn.execute(
+            """SELECT exercise_key, rep_min, rep_max, back_min, back_max, rir, step
+               FROM exercise_goals WHERE user_id = ? ORDER BY exercise_key""", (user_id,)
         ).fetchall()
         strength = conn.execute("SELECT strength_exercises FROM users WHERE id = ?", (user_id,)).fetchone()[0]
         workouts = []
@@ -266,6 +271,11 @@ def export_user_data(user_id: int) -> dict:
         "routines": [
             {"name": r["name"], "notes": r["notes"], "exercises": r["exercises"]}
             for r in list_routines(user_id)
+        ],
+        "exercise_goals": [
+            {"exercise": g[0], "rep_min": g[1], "rep_max": g[2], "back_off_min": g[3], "back_off_max": g[4],
+             "target_rir": g[5], "weight_step_kg": g[6]}
+            for g in goals
         ],
         "workouts": workouts,
         "body_weights": [

@@ -438,12 +438,27 @@ def _next_routine(routines: list[dict], workouts: list[dict]) -> dict | None:
     return {"id": order[(index + 1) % len(order)], "after": routines[index]["name"]}
 
 
+def _coach_line(plan: dict | None) -> dict | None:
+    """Il consiglio in breve: la prima serie pesante, prima e adesso."""
+    if plan is None:
+        return None
+    first = next(s for s in plan["sets"] if s["role"] == "main")
+    return {
+        "last": {k: first["last"][k] for k in ("weight", "reps", "duration")},
+        "next": {k: first[k] for k in ("weight", "reps", "duration")},
+        **{k: plan[k] for k in ("action", "tag", "why", "detail")},
+    }
+
+
 def home_data(user_id: int) -> dict:
     """Schede con i carichi dell'ultima volta, scheda in programma e allenamenti dell'ultimo anno per il calendario."""
+    from src.coach import Coach     # qui e non in alto: coach.py usa le funzioni di questo file
+
     routines = list_routines(user_id)
     names = {r["id"]: r["name"] for r in routines}
     workouts = _load_workouts(user_id, routines)
     by_exercise = _by_exercise(workouts)
+    coach = Coach(user_id, routines, by_exercise)
 
     result = []
     for routine in routines:
@@ -453,7 +468,10 @@ def home_data(user_id: int) -> dict:
         for key, name in _titular(routine).items():
             sessions = by_exercise.get(key)
             top = max(sessions[-1][1], key=lambda s: (s["weight"], s["reps"], s["duration"] or 0)) if sessions else None
-            exercises.append({"name": name, "last": {k: top[k] for k in ("weight", "reps", "duration")} if top else None})
+            exercises.append({
+                "name": name, "last": {k: top[k] for k in ("weight", "reps", "duration")} if top else None,
+                "coach": _coach_line(coach.plan(name)),
+            })
         result.append({
             "id": routine["id"], "name": routine["name"], "exercises": exercises,
             "minutes": max(1, round(sum(seconds) / len(seconds) / 60)) if seconds else None,
