@@ -231,6 +231,18 @@ def test_coach_goal_and_advice(client, logged):
     assert client.delete("/api/coach/goal", headers=logged, params={"name": "Panca"}).json()["goal"]["saved"] is False
 
 
+def test_coach_recap(client, logged):
+    workout = client.post("/api/workout/start", headers=logged, json={"routine_id": None}).json()["id"]
+    client.post("/api/workout/sets", headers=logged, json={"exercise": "Panca", "sets": [{"weight": 80, "reps": 9}]})
+    client.post("/api/workout/end", headers=logged)
+    recap = client.get(f"/api/coach/recap/{workout}", headers=logged).json()
+    assert recap["exercises"][0]["next"]["reps"] == 10 and recap["exercises"][0]["goal"] is None
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.get(f"/api/coach/recap/{workout}", headers=other).status_code == 404
+    assert client.get(f"/api/coach/recap/{workout}").status_code == 401
+    assert client.get("/api/progress/exercise", headers=logged, params={"name": "Panca"}).json()["stall"] is None
+
+
 def test_routine_active_switch(client, logged):
     ids = [client.post("/api/routines", headers=logged, json={"name": n, "exercises": [{"name": "Panca"}]}).json()["id"] for n in ("A", "B")]
     url = f"/api/routines/{ids[0]}/active"

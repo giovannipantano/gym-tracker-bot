@@ -859,7 +859,7 @@ def api_progress_exercise(
     days: int = Query(default=90, ge=0, le=3650),
     user: dict = Depends(get_current_user),
 ):
-    return exercise_progress(user["id"], name, days)
+    return {**exercise_progress(user["id"], name, days), "stall": Coach(user["id"]).stall(name)}
 
 
 @app.get("/api/progress/personal")
@@ -907,6 +907,14 @@ def api_rename_exercise(req: RenameExerciseReq, user: dict = Depends(get_current
 def api_last_exercise_performance(exercise: str, user: dict = Depends(get_current_user)):
     data = get_last_exercise_performance(user["id"], exercise)
     return {**data, "coach": Coach(user["id"]).plan(exercise)} if data else {"found": False}
+
+
+@app.get("/api/coach/recap/{workout_id}")
+def api_coach_recap(workout_id: int, held: bool = Query(default=False), user: dict = Depends(get_current_user)):
+    recap = Coach(user["id"]).recap(workout_id, held)
+    if recap is None:
+        raise HTTPException(status_code=404, detail="Riepilogo non disponibile")
+    return recap
 
 
 # Obiettivi del coach per un esercizio: proposti dall'app finché l'utente non li cambia

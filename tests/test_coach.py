@@ -1,5 +1,6 @@
 """Regole del coach (src/coach.py)."""
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -159,3 +160,101 @@ def test_body_weight_is_read_from_the_app(make_user):
 def test_invalid_goals(make_user, change):
     with pytest.raises(CoachError):
         save_goal(make_user(), "Panca", {**GOAL, **change})
+
+
+# --- Riepilogo di fine allenamento ---
+
+def _kg(weight, reps, rir=None):
+    return {"weight": weight, "reps": reps, "duration": None, "rir": rir}
+
+
+def test_recap_compares_with_the_plan_of_that_day(make_user):
+    uid, other = make_user(), make_user()
+    push = routines.create_routine(uid, "Push", "", [
+        {"name": "Panca", "note": "6-10 rep"}, {"name": "Croci", "note": "10-15 rep"}, {"name": "Dip", "note": ""}])["id"]
+    _workout(uid, 7, push, "Push", {"Panca": [_kg(80, 10, 1)], "Croci": [_kg(20, 11)]})
+    done = _workout(uid, 0, push, "Push", {"Panca": [_kg(85, 7, 1)], "Croci": [_kg(20, 11)], "Dip": [_kg(0, 8)]})
+    recap = Coach(uid).recap(done)
+    panca, croci, dip = recap["exercises"]
+    assert panca["hit"] and panca["goal"]["weight"] == 85 and panca["next"]["reps"] == 8
+    assert croci["hit"] is False and croci["missing"] == 1 and croci["next"] == {"weight": 20, "reps": 12, "duration": None}
+    assert dip["goal"] is None and dip["hit"] is None and dip["next"]["reps"] == 9
+    assert recap["strength_change"] is None and recap["stalls"] == []
+    assert Coach(uid).recap(done, held=True)["exercises"][1]["hit"] is True      # tenendo i pesi bastava ripetere
+    assert Coach(other).recap(done) is None and Coach(uid).recap(done + 99) is None
+
+
+def test_recap_accepts_an_equivalent_set_and_reports_the_month(make_user):
+    uid = make_user()
+    push = routines.create_routine(uid, "Push", "", [{"name": "Panca", "note": "6-10 rep"}, {"name": "Curl", "note": "8-12 rep"}])["id"]
+    _workout(uid, 30, push, "Push", {"Panca": [_kg(80, 10, 1)], "Curl": [_kg(20, 8)]})
+    _workout(uid, 7, push, "Push", {"Panca": [_kg(80, 10, 1)], "Curl": [_kg(20, 9)]})
+    done = _workout(uid, 0, push, "Push", {"Panca": [_kg(80, 11, 0)], "Curl": [_kg(20, 10)]})
+    recap = Coach(uid).recap(done)
+    assert recap["exercises"][0]["hit"] is True                 # 80 × 11 vale più di 85 × 7
+    assert recap["strength_change"] == 3.9                      # media di +2,5% e +5,3%
+
+
+# --- Esercizio fermo ---
+
+def _history(uid, sets_by_session, every=4, name="Squat", note=""):
+    legs = routines.create_routine(uid, "Legs", "", [{"name": name, "note": note}])["id"]
+    count = len(sets_by_session)
+    for i, sets in enumerate(sets_by_session):
+        _workout(uid, (count - 1 - i) * every, legs, "Legs", {name: sets if isinstance(sets, list) else [sets]})
+
+
+FLAT = [_kg(90, 5, 1), _kg(95, 5, 1), _kg(100, 5, 1), _kg(100, 6, 1), _kg(100, 6, 1), _kg(100, 5, 1), _kg(100, 6, 1)]
+
+
+def test_stall_needs_enough_flat_sessions(make_user):
+    uid = make_user()
+    _history(uid, FLAT)
+    stall = Coach(uid).stall("squat")
+    assert stall["sessions"] == 4 and stall["cause"] == "volume" and "le gambe" in stall["title"]
+    assert [c["flag"] for c in stall["checks"]] == [False, True, False]
+    growing = make_user()
+    _history(growing, FLAT + [_kg(100, 8, 1)])
+    assert Coach(growing).stall("Squat") is None
+    few = make_user()
+    _history(few, FLAT[3:])
+    assert Coach(few).stall("Squat") is None
+    quick = make_user()
+    _history(quick, FLAT, every=1)
+    assert Coach(quick).stall("Squat") is None
+
+
+def test_stall_causes(make_user):
+    losing = make_user()
+    _history(losing, FLAT)
+    today = datetime.now(timezone.utc).date()
+    for age, kg in ((30, 82.4), (26, 82.0), (3, 80.0), (0, 79.8)):
+        save_weight(losing, kg, (today - timedelta(days=age)).isoformat())
+    stall = Coach(losing).stall("Squat")
+    assert stall["cause"] == "weight" and stall["options"]["no"] and stall["checks"][0]["value"] == "−0,6 kg a settimana"
+
+    easy = make_user()
+    _history(easy, [{**s, "rir": 4} for s in FLAT])
+    assert Coach(easy).stall("Squat")["cause"] == "easy"
+    tired = make_user()
+    _history(tired, [{**s, "rir": 0} for s in FLAT])
+    assert Coach(tired).stall("Squat")["cause"] == "tired"
+    enough = make_user()
+    _history(enough, [[s] * 6 for s in FLAT])
+    stall = Coach(enough).stall("Squat")
+    assert stall["cause"] == "none" and stall["advice"] and not any(c["flag"] for c in stall["checks"])
+
+
+def test_stall_ignores_rir_when_it_is_not_always_there(make_user):
+    uid = make_user()
+    # Senza questa regola il RIR segnato una volta sola sembrerebbe un record e nasconderebbe la crescita
+    _history(uid, [_kg(90, 5), _kg(95, 5), _kg(100, 5, 3), _kg(100, 6), _kg(100, 7), _kg(100, 8), _kg(100, 9)])
+    assert Coach(uid).stall("Squat") is None
+
+
+def test_stall_disappears_after_a_long_break(make_user):
+    uid = make_user()
+    _history(uid, FLAT)
+    with get_connection() as conn:
+        conn.execute("UPDATE workouts SET start_time = datetime(start_time, '-30 days')")
+    assert Coach(uid).stall("Squat") is None

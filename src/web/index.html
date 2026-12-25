@@ -165,6 +165,7 @@
     .coach-tip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; border-radius: 18px; text-align: left; background: var(--surface-2); }
     .coach-tip.hidden { display: none; }
     .coach-row { display: block; width: 100%; padding: 9px 0; text-align: left; border-top: 1px solid var(--soft); }
+    .coach-row.flex { display: flex; }
     @supports (color: color-mix(in oklab, red, blue)) { html.has-day .coach-tip { background: color-mix(in srgb, var(--day) 18%, transparent); } }
     .aw-kg-wrap { position: relative; display: block; min-width: 0; }   /* il numero resta al centro, «kg» gli sta accanto: la larghezza la dà fitWeight() */
     .aw-kg-wrap span { position: absolute; left: 100%; bottom: 11px; margin-left: 5px; font-size: 14px; }
@@ -607,6 +608,7 @@
             <span id="pe-chart-title" class="text-xs text-muted"></span>
             <div style="position:relative; height:240px"><canvas id="progressionChart"></canvas></div>
           </div>
+          <div id="pe-stall" class="hidden card space-y-3"></div>
           <div id="pe-stats" class="grid gap-2" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
           <div>
             <h3 class="text-base font-bold text-fg">Ultime volte</h3>
@@ -786,6 +788,22 @@
         <button type="button" id="coach-accept" class="btn-primary" onclick="acceptCoach()"></button>
         <button type="button" id="coach-refuse" class="btn-secondary w-full" onclick="refuseCoach()"></button>
         <button type="button" class="link w-full" style="min-height:44px" onclick="openGoal(selectedExercise)">Cambia gli obiettivi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: RIEPILOGO DI FINE ALLENAMENTO ==================== -->
+  <div id="recap-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="recap-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
+        <div>
+          <h3 id="recap-title" class="text-2xl font-bold tracking-tight"></h3>
+          <p id="recap-info" class="text-sm text-fg-3 leading-relaxed mt-1"></p>
+        </div>
+        <div id="recap-list"></div>
+        <div id="recap-stalls"></div>
+        <button type="button" class="btn-primary" onclick="closeModal('recap-modal')">Chiudi</button>
       </div>
     </div>
   </div>
@@ -992,6 +1010,7 @@
     let routinesScroll = 0;
     let routineQueue = Promise.resolve();   // salvataggi in fila
     let routineVersion = 0;
+    let stallAnswer = "yes";      // «sta calando perché lo vuoi tu?» nella pagina di un esercizio fermo
     let editingGoal = null;       // { name, goal, steps, has_back }
     let coachHold = false;        // «oggi tieni i pesi di prima», scelto nella schermata iniziale
     let coachRow = null;          // esercizio con il perché aperto nella schermata iniziale
@@ -2107,6 +2126,7 @@
       const failures = failedSaves;
       await setQueue;
       if (failures !== failedSaves) return;   // una serie non è arrivata: l'avviso è già a schermo
+      const ended = activeData.id, held = holdsWeights();
       await post("/api/workout/end");
       activeVersion++;
       adoptActive({ active: false });
@@ -2116,7 +2136,38 @@
       renderWorkoutTab();
       playIn($("no-workout-view"), "in-back");
       window.scrollTo(0, 0);
+      showRecap(ended, held);
     });
+
+    // ---- Fine allenamento: obiettivi di oggi e prossima volta ----
+    async function showRecap(workoutId, held) {
+      let recap;
+      try { recap = await api(`/api/coach/recap/${workoutId}?held=${held}`); } catch (e) { return; }   // allenamento vuoto o senza rete: niente riepilogo
+      if (activeData.active || currentTab !== "workout") return;
+      const { exercises, stalls } = recap, goals = exercises.filter(e => e.goal), hits = goals.filter(e => e.hit).length;
+      const words = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci"], word = (n) => words[n] || String(n);
+      $("recap-title").textContent = !hits ? "Allenamento finito"
+        : goals.length === 1 ? "Obiettivo centrato"
+        : hits === goals.length ? `Tutti e ${word(hits)} gli obiettivi centrati`
+        : hits === 1 ? `Un obiettivo su ${word(goals.length)}` : `${capital(word(hits))} obiettivi su ${word(goals.length)}`;
+      const change = recap.strength_change;
+      $("recap-info").textContent = [
+        `${recap.split}${recap.seconds ? `, ${fmtDuration(Math.max(60, recap.seconds))}` : ""}.`,
+        !goals.length ? "Dalla prossima volta avrai un obiettivo per ogni esercizio." : !hits ? "Oggi nessun obiettivo centrato: capita." : "",
+        change !== null && Math.abs(change) >= 0.5 ? `Forza stimata in questi esercizi: ${change > 0 ? "+" : "−"}${fmtNum(Math.abs(change))}% rispetto a un mese fa.` : ""
+      ].filter(Boolean).join(" ");
+      $("recap-list").innerHTML = `<div class="flex justify-between gap-3 text-sm font-bold text-fg" style="padding-bottom:9px"><span>Esercizio</span><span>La prossima volta</span></div>`
+        + exercises.map(e => {
+          const miss = e.goal && !e.hit;
+          const note = !e.goal ? ", prima volta" : !miss ? "" : e.missing ? `, ${e.missing === 1 ? "una" : e.missing} in meno` : `, obiettivo ${formatSet(e.goal)}`;
+          return `<div class="coach-row flex items-center gap-3"><span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-fg truncate">${esc(e.name)}</span>
+              <span class="block text-xs ${miss ? "text-warn" : "text-muted"}">oggi ${esc(formatSet(e.done) + note)}</span></span>
+            <span class="num text-fg shrink-0" style="font-size:21px; font-weight:700">${esc(formatSet(e.next))}</span></div>`;
+        }).join("");
+      $("recap-stalls").innerHTML = stalls.map(s => `<p class="text-sm text-fg-3 leading-relaxed"><b class="text-fg">${esc(s.name)}</b>: ${esc(s.title.charAt(0).toLowerCase() + s.title.slice(1))}</p>`).join("")
+        + (stalls.length ? `<p class="text-sm text-muted leading-relaxed">Cosa fare: Progressi, poi l'esercizio.</p>` : "");
+      openSheet("recap-modal");
+    }
 
     // ============================ Tab Storico ============================
     // Tre pagine: diario (elenco) → allenamento, oppure diario → riepilogo del mese. Tornando indietro si ritrova
@@ -2963,9 +3014,24 @@
         statTiles([["Record", fmtMetric(data.kind, data.record && data.record.value), data.record ? `<span class="text-muted">${esc(dateBrief(data.record.date))}</span>` : ""],
           ["Peso max", heaviest ? `${fmtNum(heaviest.weight)} kg` : "–", heaviest ? `<span class="text-muted">per ${heaviest.duration !== null ? `${Number(heaviest.duration)} s` : Number(heaviest.reps)}</span>` : ""],
           ["RIR medio", data.avg_rir === null ? "–" : fmtNum(data.avg_rir)]]);
+      stallAnswer = "yes";
+      renderStall();
       renderSessions(5);
       return true;
     });
+
+    // Esercizio fermo: motivo più probabile e una sola cosa da cambiare (src/coach.py)
+    function renderStall() {
+      const s = exerciseData.stall;
+      $("pe-stall").classList.toggle("hidden", !s);
+      if (!s) return;
+      const answer = (value, label) => `<button type="button" onclick="answerStall('${value}')" aria-pressed="${stallAnswer === value}" class="flex-1 text-sm font-semibold" style="min-height:46px; border-radius:16px; ${stallAnswer === value ? "background:var(--fg); color:var(--bg)" : "background:var(--surface-2); color:var(--fg)"}">${label}</button>`;
+      $("pe-stall").innerHTML = `<h3 class="text-lg font-bold text-fg" style="line-height:1.3">${esc(s.title)}</h3>
+        <div>${s.checks.map(c => `<div class="coach-row flex justify-between items-center gap-3 text-sm"><span class="text-fg">${esc(c.label)}</span><span class="font-semibold text-right ${c.flag ? "text-warn" : "text-muted"}">${esc(c.value)}</span></div>`).join("")}</div>
+        ${s.options ? `<p class="text-sm font-bold text-fg">${esc(s.options.question)}</p><div class="flex gap-2">${answer("yes", "Sì, dimagrisco")}${answer("no", "No")}</div>` : ""}
+        <p class="text-sm text-fg-3 leading-relaxed">${esc(s.options ? s.options[stallAnswer] : s.advice)}</p>`;
+    }
+    function answerStall(value) { stallAnswer = value; renderStall(); }
 
     // Elenco delle volte in cui l'esercizio è stato fatto: è di sempre, non solo del periodo scelto
     function renderSessions(limit) {
