@@ -427,15 +427,22 @@ def set_strength_exercises(user_id: int, names: list[str]) -> bool:
 # ---------------------------------------------------------------------------
 
 def _next_routine(routines: list[dict], workouts: list[dict]) -> dict | None:
-    """La scheda che segue, nell'ordine dell'utente, l'ultima svolta. Gli allenamenti liberi non spostano il giro."""
-    if not routines:
+    """
+    La prima scheda attiva che segue, nell'ordine dell'utente, l'ultima svolta. Non spostano il giro gli allenamenti liberi
+    e quelli fatti «solo per oggi» con una scheda già disattivata.
+    """
+    active = [r for r in routines if r["active"]]
+    if not active:
         return None
+    since = {r["id"]: r["inactive_since"] for r in routines}
     order = [r["id"] for r in routines]
-    last = next((w["routine_id"] for w in reversed(workouts) if w["routine_id"] in order), None)
+    last = next((w["routine_id"] for w in reversed(workouts) if w["routine_id"] in since
+                 and not (since[w["routine_id"]] and w["start"] > since[w["routine_id"]])), None)
     if last is None:
-        return {"id": order[0], "after": None}
+        return {"id": active[0]["id"], "after": None}
     index = order.index(last)
-    return {"id": order[(index + 1) % len(order)], "after": routines[index]["name"]}
+    following = routines[index + 1:] + routines[:index + 1]
+    return {"id": next(r["id"] for r in following if r["active"]), "after": routines[index]["name"]}
 
 
 def _coach_line(plan: dict | None) -> dict | None:
@@ -473,7 +480,7 @@ def home_data(user_id: int) -> dict:
                 "coach": _coach_line(coach.plan(name)),
             })
         result.append({
-            "id": routine["id"], "name": routine["name"], "exercises": exercises,
+            "id": routine["id"], "name": routine["name"], "active": routine["active"], "exercises": exercises,
             "minutes": max(1, round(sum(seconds) / len(seconds) / 60)) if seconds else None,
             "last_start": mine[-1]["start"] if mine else None,
         })

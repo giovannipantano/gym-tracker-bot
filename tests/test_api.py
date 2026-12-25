@@ -231,6 +231,22 @@ def test_coach_goal_and_advice(client, logged):
     assert client.delete("/api/coach/goal", headers=logged, params={"name": "Panca"}).json()["goal"]["saved"] is False
 
 
+def test_routine_active_switch(client, logged):
+    ids = [client.post("/api/routines", headers=logged, json={"name": n, "exercises": [{"name": "Panca"}]}).json()["id"] for n in ("A", "B")]
+    url = f"/api/routines/{ids[0]}/active"
+    saved = client.put(url, headers=logged, json={"active": False}).json()
+    assert [r["active"] for r in saved] == [False, True]
+    assert client.get("/api/home", headers=logged).json()["next"]["id"] == ids[1]
+    assert client.put(url, headers=logged, json={}).status_code == 422
+    assert client.put(url, json={"active": True}).status_code == 401
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.put(url, headers=other, json={"active": True}).status_code == 404
+    assert client.get("/api/routines", headers=logged).json()[0]["active"] is False
+    # Modificare la scheda non la riattiva, e si può comunque iniziare
+    assert client.put(f"/api/routines/{ids[0]}", headers=logged, json={"name": "A2", "exercises": [{"name": "Dip"}]}).json()["active"] is False
+    assert client.post("/api/workout/start", headers=logged, json={"routine_id": ids[0]}).json()["split"] == "A2"
+
+
 def test_free_workout(client, logged):
     r = client.post("/api/workout/start", headers=logged, json={"routine_id": None})
     assert r.json()["split"] == "Allenamento libero"

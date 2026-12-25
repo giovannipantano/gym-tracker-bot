@@ -215,6 +215,10 @@ class RoutineOrderReq(BaseModel):
     ids: list[int] = Field(max_length=routine_store.MAX_ROUTINES)
 
 
+class RoutineActiveReq(BaseModel):
+    active: bool
+
+
 class RenameExerciseReq(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     new_name: str = Field(min_length=1, max_length=60)
@@ -583,6 +587,13 @@ def api_update_routine(routine_id: int, req: RoutineIn, user: dict = Depends(get
     if routine is None:
         raise HTTPException(status_code=404, detail="Scheda non trovata")
     return routine
+
+
+@app.put("/api/routines/{routine_id}/active")
+def api_set_routine_active(routine_id: int, req: RoutineActiveReq, user: dict = Depends(get_current_user)):
+    if not routine_store.set_active(user["id"], routine_id, req.active):
+        raise HTTPException(status_code=404, detail="Scheda non trovata")
+    return routine_store.list_routines(user["id"])
 
 
 @app.delete("/api/routines/{routine_id}")

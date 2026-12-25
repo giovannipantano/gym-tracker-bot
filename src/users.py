@@ -269,7 +269,7 @@ def export_user_data(user_id: int) -> dict:
             "strength_exercises": json.loads(strength) if strength else [],
         },
         "routines": [
-            {"name": r["name"], "notes": r["notes"], "exercises": r["exercises"]}
+            {"name": r["name"], "notes": r["notes"], "active": r["active"], "exercises": r["exercises"]}
             for r in list_routines(user_id)
         ],
         "exercise_goals": [

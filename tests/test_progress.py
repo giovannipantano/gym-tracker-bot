@@ -36,6 +36,39 @@ def _by_name(items):
     return {e["name"]: e for e in items}
 
 
+def _next(uid):
+    planned = home_data(uid)["next"]
+    return planned and planned["id"]
+
+
+def test_inactive_routines_leave_the_rotation(make_user):
+    uid = make_user()
+    push, pull, legs = (_routine(uid, n, "Panca") for n in ("Push", "Pull", "Legs"))
+    _workout(uid, 3, push, "Push", {"Panca": [(80, 5)]})
+    routines.set_active(uid, pull, False)
+    assert _next(uid) == legs
+    routines.set_active(uid, push, False)               # l'ultima svolta: si riparte da quella che la segue
+    assert _next(uid) == legs
+    routines.set_active(uid, legs, False)
+    assert _next(uid) is None
+    for r in (push, pull, legs):
+        routines.set_active(uid, r, True)
+    assert _next(uid) == pull and [r["id"] for r in home_data(uid)["routines"]] == [push, pull, legs]
+
+
+def test_one_off_with_an_inactive_routine_does_not_move_the_rotation(make_user):
+    uid = make_user()
+    push, pull, upper = (_routine(uid, n, "Panca") for n in ("Push", "Pull", "Upper"))
+    _workout(uid, 5, push, "Push", {"Panca": [(80, 5)]})
+    routines.set_active(uid, upper, False)
+    with get_connection() as conn:
+        conn.execute("UPDATE routines SET inactive_since = datetime('now', '-3 days') WHERE id = ?", (upper,))
+    _workout(uid, 1, upper, "Upper", {"Panca": [(80, 5)]})
+    assert _next(uid) == pull
+    routines.set_active(uid, upper, False)              # spegnerla di nuovo non sposta la data
+    assert _next(uid) == pull
+
+
 def test_titular_and_extra_exercises_are_separated(make_user):
     uid = make_user()
     push = _routine(uid, "Push", "Panca", "Dip")
