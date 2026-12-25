@@ -15,10 +15,11 @@ Le serie si riconoscono dall'ordine: quelle al peso più alto sono «main», que
 («warmup»), quelle più leggere dopo sono back off («back»). Gli obiettivi valgono per l'esercizio, in tutte le schede.
 """
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
 from src.body import list_weights
+from src.catalog import guess_muscle_group
 from src.database import get_connection
 from src.progress import _by_exercise, _key, _load_workouts, _main_kind, _set_kind
 from src.routines import list_routines
@@ -31,6 +32,16 @@ MAX_DROP = 0.10              # un calo di peso non supera il 10% (o uno scatto, 
 MAX_REPS = 50
 TIME_STEP = 5                # secondi in più per gli esercizi a tempo
 STEPS = (1, 1.25, 2, 2.5, 5)
+
+# Esercizio fermo
+STALL_SESSIONS = 4           # volte senza superare il proprio livello migliore
+STALL_MIN_HISTORY = 6        # con meno volte non si può dire
+STALL_MIN_DAYS = 10          # 4 volte in pochi giorni non sono uno stallo
+STALL_WINDOW = 10            # volte guardate
+STALL_MARGIN = 0.995         # entro lo 0,5% è lo stesso livello
+VOLUME_DAYS = 28
+LOW_WEEKLY_SETS = 10         # sotto queste serie a settimana per gruppo muscolare conviene aggiungerne
+WEIGHT_LOSS_RATE = 0.0025    # cala almeno dello 0,25% del peso corporeo a settimana
 
 
 class CoachError(ValueError):
@@ -292,11 +303,13 @@ class Coach:
         self.routines = list_routines(user_id) if routines is None else routines
         self.by_exercise = _by_exercise(_load_workouts(user_id, self.routines)) if by_exercise is None else by_exercise
         self.saved = _saved_goals(user_id)
-        weights = list_weights(user_id)
+        weights = self.weights = list_weights(user_id)
         self.body = weights[-1]["weight_kg"] if weights else None
         self.notes: dict[str, str] = {}
+        self.groups: dict[str, str] = {}
         for routine in sorted(self.routines, key=lambda r: not r["active"]):   # prima le note delle schede in uso
             for e in routine["exercises"]:
+                self.groups.setdefault(_key(e["name"]), e["muscle_group"])
                 if e["note"] and "range" not in parse_note(self.notes.get(_key(e["name"]), "")):
                     self.notes[_key(e["name"])] = e["note"]
 
@@ -313,17 +326,177 @@ class Coach:
     def has_back(self, name: str) -> bool:
         return any(_split(sets)["back"] for _, sets in self._sessions(name)[-HISTORY_SESSIONS:])
 
+    def _body_for(self, name: str) -> float | None:
+        return self.body if uses_body_weight(name) else 0
+
     def plan(self, name: str) -> dict | None:
-        sessions = self._sessions(name)
+        return self._plan_after(name, self._sessions(name), datetime.now(timezone.utc))
+
+    def _plan_after(self, name: str, sessions: list, when: datetime) -> dict | None:
+        """Il piano che si aveva (o si ha) in quel momento, conoscendo solo quelle sedute."""
         if not sessions:
             return None
-        body = self.body if uses_body_weight(name) else 0
-        return build_plan(name, [sets for _, sets in sessions], self.goal(name), body, _days_since(sessions[-1][0]["start"]))
+        days_off = max(0, (when - _utc(sessions[-1][0]["start"])).days)
+        return build_plan(name, [sets for _, sets in sessions], self.goal(name), self._body_for(name), days_off)
+
+    # ---- Riepilogo di fine allenamento ----
+
+    def recap(self, workout_id: int, held: bool = False) -> dict | None:
+        """
+        Obiettivi di quel giorno e cosa fare la prossima volta. `held`: si erano tenuti i pesi di prima, quindi
+        l'obiettivo era ripetere l'ultima volta. None se l'allenamento non c'è o è vuoto.
+        """
+        exercises, changes, workout = [], [], None
+        for key, sessions in self.by_exercise.items():
+            index = next((i for i, (w, _) in enumerate(sessions) if w["id"] == workout_id), None)
+            if index is None:
+                continue
+            workout, sets = sessions[index]
+            name, start, body = sets[0]["name"], _utc(workout["start"]), self._body_for(key) or 0
+            after = self._plan_after(name, sessions[:index + 1], start)
+            if after is None:
+                continue
+            before = self._plan_after(name, sessions[:index], start)
+            goal = None
+            if before and before["kind"] == after["kind"]:
+                goal = _first_main(before)
+                goal = goal["last"] if held else goal
+            done = max(sets, key=lambda s: _result(s, after["kind"], body))
+            hit = goal and _result(done, after["kind"], body) >= _result(goal, after["kind"], body) - 1e-6
+            exercises.append((sets[0]["id"], {
+                "name": name, "done": _short(done), "goal": _short(goal) if goal else None, "hit": hit,
+                "missing": goal["reps"] - done["reps"] if goal and not hit and goal["weight"] == done["weight"]
+                and goal["reps"] > done["reps"] else None,
+                "next": _short(_first_main(after)),
+            }))
+            if after["kind"] == "kg":
+                changes.append(_month_change(sessions[:index + 1], start, body))
+        if workout is None or not exercises:
+            return None
+        changes = [c for c in changes if c is not None]
+        names = [e["name"] for _, e in sorted(exercises, key=lambda item: item[0])]
+        return {
+            "split": workout["split"], "seconds": workout["seconds"],
+            "exercises": [e for _, e in sorted(exercises, key=lambda item: item[0])],
+            "strength_change": round(100 * sum(changes) / len(changes), 1) if len(changes) >= 2 else None,
+            "stalls": [{"name": n, "title": s["title"]} for n in names if (s := self.stall(n))],
+        }
+
+    # ---- Esercizio fermo ----
+
+    def stall(self, name: str) -> dict | None:
+        """Se la forza stimata è ferma, da quante volte, il motivo più probabile e UNA cosa da cambiare. Altrimenti None."""
+        body = self._body_for(name)
+        sessions = [(w, [s for s in sets if _set_kind(s) == "kg"]) for w, sets in self._sessions(name)]
+        sessions = [(w, sets) for w, sets in sessions if sets][-STALL_WINDOW:]
+        now = datetime.now(timezone.utc)
+        if body is None or len(sessions) < STALL_MIN_HISTORY or (now - _utc(sessions[-1][0]["start"])).days > BREAK_DAYS:
+            return None
+        best = [max(sets, key=lambda s: strength_of(s, body)) for _, sets in sessions]
+        # Il RIR conta solo se c'è sempre: segnarlo una volta sì e una no sembrerebbe un salto di forza
+        with_rir = all(s["rir"] is not None for s in best)
+        values = [strength_of(s if with_rir else {**s, "rir": None}, body) for s in best]
+        first = next(i for i, v in enumerate(values) if v >= max(values) * STALL_MARGIN)
+        count = len(values) - first
+        if count < STALL_SESSIONS or (_utc(sessions[-1][0]["start"]) - _utc(sessions[first][0]["start"])).days < STALL_MIN_DAYS:
+            return None
+
+        recent = [s["rir"] for _, sets in sessions[first:] for s in _split(sets)["main"] if s["rir"] is not None]
+        rir = sum(recent) / len(recent) if recent else None
+        target = self.goal(name)["rir"]
+        rate = self.weight_rate()
+        group = self.groups.get(_key(name)) or guess_muscle_group(name)
+        weekly = self.weekly_sets(group) if group != "Altro" else None
+
+        lighter = "Fai una volta più leggera, con circa il 10% in meno e metà delle serie, poi riparti da questo peso."
+        options = None
+        if rate is not None and rate <= -WEIGHT_LOSS_RATE * self.body:
+            cause, reason = "weight", "stai perdendo peso"
+            advice = ""
+            options = {
+                "question": "Sta calando perché lo vuoi tu?",
+                "yes": "Allora tenere la forza è già un buon risultato. Non aggiungere serie: punta a mantenere questi pesi.",
+                "no": "Allora il freno è il recupero, non il programma. Mangia un po' di più finché il peso non torna stabile.",
+            }
+        elif rir is not None and rir >= target + 2:
+            cause, reason = "easy", "ti fermi lontano dal cedimento"
+            advice = f"Porta le serie pesanti a RIR {target}-{target + 1}: spesso basta questo."
+        elif rir == 0 and len(recent) >= STALL_SESSIONS and target > 0:
+            cause, reason, advice = "tired", "arrivi sempre al cedimento", lighter
+        elif weekly is not None and weekly < LOW_WEEKLY_SETS:
+            cause, reason = "volume", f"fai poche serie per {_GROUP_TEXT.get(group, group.lower())}"
+            advice = "Aggiungi una serie a questo esercizio e tienila per 3-4 settimane."
+        else:
+            cause, reason, advice = "none", None, lighter
+
+        checks = [{"key": "weight", "label": "Peso, ultime 4 settimane", "value": _rate_text(rate)}]
+        if weekly is not None:
+            checks.append({"key": "volume", "label": f"Serie a settimana, {group.lower()}", "value": _num(round(weekly, 1))})
+        checks.append({"key": "rir", "label": "RIR medio", "value": _num(round(rir, 1)) if rir is not None else "non segnato"})
+        flagged = {"weight": "weight", "easy": "rir", "tired": "rir", "volume": "volume"}.get(cause)
+        return {
+            "sessions": count, "cause": cause,
+            "title": f"Fermo da {count} volte. Il motivo più probabile: {reason}." if reason
+            else f"Fermo da {count} volte, senza un motivo evidente.",
+            "advice": advice, "options": options,
+            "checks": [{"label": c["label"], "value": c["value"], "flag": c["key"] == flagged} for c in checks],
+        }
+
+    def weight_rate(self) -> float | None:
+        """Chili a settimana, confrontando gli ultimi 7 giorni con quelli di circa 4 settimane fa. None se mancano misure."""
+        today = datetime.now(timezone.utc).date()
+        ages = [((today - date.fromisoformat(w["date"])).days, w["weight_kg"]) for w in self.weights]
+        now, before = [a for a in ages if a[0] < 7], [a for a in ages if 21 <= a[0] < 35]
+        if not now or not before or len(now) + len(before) < 4:
+            return None
+        mean = lambda items, i: sum(x[i] for x in items) / len(items)
+        return (mean(now, 1) - mean(before, 1)) / (mean(before, 0) - mean(now, 0)) * 7
+
+    def weekly_sets(self, group: str) -> float:
+        """Serie a settimana per quel gruppo muscolare nelle ultime 4 settimane, in tutte le schede."""
+        since = datetime.now(timezone.utc) - timedelta(days=VOLUME_DAYS)
+        total = sum(
+            len(sets) for key, sessions in self.by_exercise.items() if (self.groups.get(key) or guess_muscle_group(key)) == group
+            for w, sets in sessions if _utc(w["start"]) >= since
+        )
+        return total / (VOLUME_DAYS / 7)
 
 
-def _days_since(start: str) -> int:
-    then = datetime.strptime(start[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-    return max(0, (datetime.now(timezone.utc) - then).days)
+_GROUP_TEXT = {"Petto": "il petto", "Dorso": "il dorso", "Gambe": "le gambe", "Spalle": "le spalle",
+               "Braccia": "le braccia", "Addome": "l'addome"}
+
+
+def _rate_text(rate: float | None) -> str:
+    if rate is None:
+        return "poche misure"
+    rate = round(rate, 1)
+    return f"{'+' if rate > 0 else '−'}{_num(abs(rate))} kg a settimana" if rate else "stabile"
+
+
+def _utc(start: str) -> datetime:
+    return datetime.strptime(start[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+
+
+def _first_main(plan: dict) -> dict:
+    return next(s for s in plan["sets"] if s["role"] == "main")
+
+
+def _short(s: dict) -> dict:
+    return {k: s[k] for k in ("weight", "reps", "duration")}
+
+
+def _result(s: dict, kind: str, body: float) -> float:
+    """Quanto vale una serie, senza RIR: così 80 × 10 e 85 × 7 si possono confrontare."""
+    if kind == "time":
+        return s["duration"] or 0
+    return s["reps"] if kind == "reps" else (s["weight"] + body) * (1 + s["reps"] / 30)
+
+
+def _month_change(sessions: list, start: datetime, body: float) -> float | None:
+    """Variazione della forza stimata rispetto a circa un mese prima (0,02 = +2%)."""
+    best = [((start - _utc(w["start"])).days, max(_result(s, "kg", body) for s in sets)) for w, sets in sessions]
+    before = [v for age, v in best if 21 <= age <= 56]
+    return max(v for _, v in best[-2:]) / max(before) - 1 if before and max(before) > 0 else None
 
 
 def exercise_goal(user_id: int, name: str) -> dict:
