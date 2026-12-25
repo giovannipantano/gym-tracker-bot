@@ -129,6 +129,21 @@ def init_db():
             );
         """)
 
+        # --- Obiettivi del coach, per esercizio (senza riga: li propone l'app, src/coach.py) ----
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS exercise_goals (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                exercise_key TEXT NOT NULL,
+                rep_min INTEGER NOT NULL,
+                rep_max INTEGER NOT NULL,
+                back_min INTEGER NOT NULL,
+                back_max INTEGER NOT NULL,
+                rir INTEGER NOT NULL,
+                step REAL NOT NULL,
+                PRIMARY KEY (user_id, exercise_key)
+            );
+        """)
+
         # Migrazioni automatiche per database creati dalle versioni precedenti.
         # Le righe esistenti restano con user_id NULL (invisibili a tutti) finché non vengono
         # assegnate a un account con scripts/claim_legacy_data.py.

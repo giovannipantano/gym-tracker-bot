@@ -154,6 +154,10 @@
     @media (max-width: 360px) { .aw-step { width: 58px; font-size: 22px; } .aw-kg { font-size: 52px; } }
     /* Sui telefoni bassi la barra degli esercizi scorre con la pagina: fissa, coprirebbe «Salva serie» */
     @media (max-height: 720px) { #aw-nav { position: static; } }
+    .coach-tip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; border-radius: 18px; text-align: left; background: var(--surface-2); }
+    .coach-tip.hidden { display: none; }
+    .coach-row { display: block; width: 100%; padding: 9px 0; text-align: left; border-top: 1px solid var(--soft); }
+    @supports (color: color-mix(in oklab, red, blue)) { html.has-day .coach-tip { background: color-mix(in srgb, var(--day) 18%, transparent); } }
     .aw-kg-wrap { position: relative; display: block; min-width: 0; }   /* il numero resta al centro, «kg» gli sta accanto: la larghezza la dà fitWeight() */
     .aw-kg-wrap span { position: absolute; left: 100%; bottom: 11px; margin-left: 5px; font-size: 14px; }
     @media (max-width: 360px) { .aw-kg-wrap span { bottom: 9px; margin-left: 1px; font-size: 13px; } }
@@ -420,6 +424,12 @@
                 <span id="aw-set-number" class="font-bold text-fg shrink-0"></span>
                 <span id="aw-set-last" class="text-muted text-right min-w-0"></span>
               </div>
+
+              <button type="button" id="aw-coach" class="coach-tip hidden" onclick="openCoach()">
+                <span id="aw-coach-tag" class="num text-brand shrink-0" style="font-size:24px; font-weight:700"></span>
+                <span id="aw-coach-tip" class="flex-1 min-w-0 text-sm text-fg" style="line-height:1.3"></span>
+                <span class="text-sm font-semibold text-brand shrink-0">Perché</span>
+              </button>
 
               <div>
                 <div class="flex justify-between items-center gap-2">
@@ -747,12 +757,43 @@
           <input id="ex-note" class="field" maxlength="120" autocomplete="off" placeholder="es. 3x8, oppure 6 rep + 2 back off" /></div>
         <div><span class="label">Gruppo muscolare</span>
           <div id="ex-groups" class="flex flex-wrap gap-2"></div></div>
+        <button type="button" id="ex-goal" class="btn-secondary w-full" onclick="openGoalFromRoutine()">Obiettivi del coach</button>
         <div class="flex gap-2">
           <button type="button" class="btn-secondary flex-1" onclick="closeModal('exercise-modal')">Annulla</button>
           <button type="submit" class="btn-primary" style="flex: 1">Salva</button>
         </div>
         <button type="button" id="ex-remove" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="removeExercise()">Togli dalla scheda</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: PERCHÉ DI UN CONSIGLIO DEL COACH ==================== -->
+  <div id="coach-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="coach-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
+        <h3 id="coach-title" class="text-2xl font-bold tracking-tight"></h3>
+        <div id="coach-text" class="space-y-4"></div>
+        <button type="button" id="coach-accept" class="btn-primary" onclick="acceptCoach()"></button>
+        <button type="button" id="coach-refuse" class="btn-secondary w-full" onclick="refuseCoach()"></button>
+        <button type="button" class="link w-full" style="min-height:44px" onclick="openGoal(selectedExercise)">Cambia gli obiettivi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: OBIETTIVI DEL COACH ==================== -->
+  <div id="goal-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="goal-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
+        <div>
+          <h3 id="goal-title" class="text-lg font-bold" style="overflow-wrap:anywhere"></h3>
+          <p id="goal-source" class="text-sm text-muted mt-1"></p>
+        </div>
+        <div id="goal-fields" class="space-y-4"></div>
+        <button type="button" class="btn-primary" onclick="saveGoal()">Salva</button>
+        <button type="button" id="goal-reset" class="link w-full" style="min-height:44px" onclick="resetGoal()">Torna a quelli proposti</button>
+      </div>
     </div>
   </div>
 
@@ -940,6 +981,9 @@
     let routinesScroll = 0;
     let routineQueue = Promise.resolve();   // salvataggi in fila
     let routineVersion = 0;
+    let editingGoal = null;       // { name, goal, steps, has_back }
+    let coachHold = false;        // «oggi tieni i pesi di prima», scelto nella schermata iniziale
+    let coachRow = null;          // esercizio con il perché aperto nella schermata iniziale
     let editingExercise = null;   // { index, group }; index null = nuovo
     let pendingRename = null;
     let pendingVerifyToken = "";
@@ -1539,6 +1583,7 @@
     // Scheda di oggi. homeChoice: null = quella in programma, 0 = allenamento libero, altrimenti l'id scelto
     function chooseRoutine(id) {
       const planned = homeData.next && id === homeData.next.id, doneToday = !!workoutsByDay()[isoDay(new Date())];
+      coachRow = null;
       homeChoice = planned && !doneToday ? null : id;   // toccando quella in programma si torna alla proposta automatica
       renderHome();
     }
@@ -1566,9 +1611,9 @@
             <h3 class="text-2xl font-bold tracking-tight text-fg" style="overflow-wrap:anywhere">${isPlanned ? "Oggi tocca a" : "Oggi fai"} ${esc(chosen.name)}</h3>
             <p class="text-sm text-muted mt-1">${esc(capital(info))}</p>
           </div>
-          <div class="space-y-2">${chosen.exercises.map(e => `<div class="flex justify-between items-center gap-3 text-sm">
-            <span class="text-fg min-w-0 truncate">${esc(e.name)}</span><span class="num text-muted shrink-0" style="font-size:18px; font-weight:600">${e.last ? esc(formatSet(e.last)) : "–"}</span></div>`).join("")}</div>
-          ${start(chosen.id, chosen.name)}`;
+          ${briefingHtml(chosen)}
+          ${start(chosen.id, chosen.name)}
+          ${chosen.exercises.some(e => e.coach) ? `<button type="button" onclick="toggleCoachHold()" class="link w-full" style="min-height:44px; margin-top:4px; color:var(--muted)">${coachHold ? "Usa i consigli del coach" : "Oggi tieni i pesi di prima"}</button>` : ""}`;
       } else {
         html = `<h3 class="text-2xl font-bold tracking-tight text-fg">Allenamento libero</h3>${start(0, "allenamento libero")}`;
       }
@@ -1584,12 +1629,44 @@
           <span class="shrink-0" style="width:9px; height:9px; border-radius:5px; background:${c.color}"></span><span class="truncate">${esc(c.name)}</span></button>`).join("")}</div>`;
     }
 
+    // ---- Coach: cosa cambia oggi, esercizio per esercizio ----
+    function briefingHtml(routine) {
+      const advised = routine.exercises.filter(e => e.coach), count = (action) => advised.filter(e => e.coach.action === action).length;
+      const up = count("up"), down = count("down");
+      const moves = [up ? (up === 1 ? "un peso sale" : `${up} pesi salgono`) : "", down ? (down === 1 ? "uno scende" : `${down} scendono`) : ""].filter(Boolean);
+      if (!up && down) moves[0] = down === 1 ? "un peso scende" : `${down} pesi scendono`;
+      const summary = !advised.length ? "" : coachHold ? "Oggi ripeti i pesi dell'altra volta."
+        : `${moves.length ? capital(moves.join(", ")) : "Stessi pesi, qualche ripetizione in più"}. Tocca un esercizio per sapere perché.`;
+      const colors = { up: "var(--link)", down: "var(--warn)" };
+      return `${summary ? `<p class="text-sm text-fg-2 leading-relaxed" style="margin-top:8px">${esc(summary)}</p>` : ""}
+        <div>${routine.exercises.map((e, i) => {
+          const c = e.coach, now = c && !coachHold ? c.next : c ? c.last : e.last, open = coachRow === i;
+          const body = `<span class="flex items-center gap-3">
+              <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-fg truncate">${esc(e.name)}</span>
+                ${c && !coachHold ? `<span class="block text-xs text-muted">era ${esc(formatSet(c.last))}</span>` : ""}</span>
+              <span class="text-right shrink-0"><span class="block num text-fg" style="font-size:21px; font-weight:700; line-height:1.15">${now ? esc(formatSet(now)) : "–"}</span>
+                ${c && !coachHold ? `<span class="block text-xs font-semibold" style="color:${colors[c.action] || "var(--fg-3)"}">${esc(c.tag)}</span>` : ""}</span>
+            </span>${c && open && !coachHold ? `<span class="block text-sm text-fg-3 leading-relaxed" style="margin-top:6px">${esc(c.why)} ${esc(c.detail === c.why ? "" : c.detail)}</span>` : ""}`;
+          return c && !coachHold ? `<button type="button" class="coach-row" onclick="toggleCoachRow(${i})" aria-expanded="${open}">${body}</button>` : `<div class="coach-row">${body}</div>`;
+        }).join("")}</div>`;
+    }
+    function toggleCoachRow(i) { coachRow = coachRow === i ? null : i; renderHome(); }
+    function toggleCoachHold() { coachHold = !coachHold; coachRow = null; renderHome(); }
+
+    // La scelta vale solo per l'allenamento che si sta per iniziare, anche se l'app viene chiusa e riaperta
+    const holdsWeights = () => { try { return localStorage.getItem("gym_coach_hold") === String(activeData.id); } catch (e) { return false; } };
+    function rememberHold(workoutId) {
+      try { if (coachHold) localStorage.setItem("gym_coach_hold", String(workoutId)); else localStorage.removeItem("gym_coach_hold"); } catch (e) {}
+      coachHold = false; coachRow = null;
+    }
+
     // ============================ Allenamento in corso ============================
     // Un esercizio alla volta (selectedExercise). Per ogni esercizio:
     //  - lastSessions: serie dell'ultima sessione in cui è stato fatto (null = mai fatto, assente = non ancora caricata)
     //  - drafts: ciò che l'utente ha cambiato ma non ancora salvato; resta anche passando a un altro esercizio
-    // Regola del peso: 1) quello scritto dall'utente; 2) quello dell'ultima serie di oggi; 3) il più alto della
-    // sessione precedente. Quindi il valore automatico compare solo finché non si tocca il peso né si salva una serie.
+    // Regola del peso: 1) quello scritto dall'utente; 2) quello dell'ultima serie di oggi, se è dello stesso tipo;
+    // 3) quello del coach (src/coach.py), oppure il più alto della sessione precedente se oggi si tengono i pesi di prima.
+    // Le ripetizioni proposte seguono il peso: cambiandolo, si aggiornano con la stessa stima usata dal server.
     const exKey = (name) => String(name || "").trim().toLowerCase();
     const parseKg = (text) => { const v = parseFloat(String(text).replace(",", ".")); return isNaN(v) ? 0 : v; };
     const kgText = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
@@ -1612,21 +1689,136 @@
       const model = same || (last ? last.sets[last.sets.length - 1] : null);  // oltre quelle dell'altra volta: l'ultima
       const isTimed = (s) => s.duration !== null && s.duration !== undefined;
       const timed = draft.timed ?? (lastToday ? isTimed(lastToday) : model ? isTimed(model) : false);
+      const plan = last && last.coach && !holdsWeights() ? last.coach : null;
+      const step = plan && plan.sets[today.length] || null;                   // il consiglio per questa serie
+      const before = plan && plan.sets[today.length - 1];
+      const newKind = step && (!before || step.role !== before.role || step.role === "warmup");
 
       let weight = "";
       if (draft.weight !== undefined) weight = draft.weight;
+      else if (newKind) weight = kgText(step.weight);
       else if (lastToday) weight = kgText(lastToday.weight);
       else if (last) weight = kgText(Math.max(...last.sets.map(s => s.weight)));
 
       const hint = last === null && !lastToday && draft.weight === undefined ? "prima volta: tocca il numero per scrivere il peso" : "";
 
-      const suggested = model ? (timed ? model.duration : model.reps) : null;
+      const kg = parseKg(weight);
+      let suggested = model ? (timed ? model.duration : model.reps) : null;
+      if (step && timed) suggested = step.duration || suggested;
+      else if (step && kg === step.weight) suggested = step.reps;
+      else if (step && kg === step.last.weight) suggested = step.last.reps + (step.role === "warmup" ? 0 : 1);
+      else if (step && step.strength && kg > 0) suggested = Math.min(30, Math.max(1, expectedReps(plan, step, kg)));
       return {
-        key, draft, today, last, same, timed, weight, hint,
+        key, draft, today, last, same, timed, weight, hint, plan, step, kg,
         reps: draft.reps ?? (suggested ? String(suggested) : ""),
         rir: draft.rir ?? null
       };
     }
+
+    const expectedReps = (plan, step, kg) => Math.floor(30 * (step.strength / (kg + plan.body) - 1) - plan.goal.rir + 1e-6);
+
+    // Striscia del coach: cosa cambia rispetto all'altra volta con il peso che c'è adesso nel campo
+    function coachTip(s) {
+      const { plan, step, kg } = s;
+      if (!step || step.role === "warmup" || s.timed !== (plan.kind === "time")) return null;
+      if (s.timed) return { tag: plan.tag, text: `Punta a ${step.duration} secondi.` };
+      const { goal } = plan, [low, high] = step.role === "back" ? [goal.back_min, goal.back_max] : [goal.rep_min, goal.rep_max];
+      const delta = Math.round((kg - step.last.weight) * 100) / 100, more = step.reps - step.last.reps;
+      const tag = delta ? `${delta > 0 ? "+" : "−"}${kgText(Math.abs(delta))} kg` : kg === step.weight && more > 0 ? `+${more}` : "=";
+      if (kg === step.weight) return { tag, text: `Punta a ${plural(step.reps, "ripetizione", "ripetizioni")}.` };
+      if (!delta) return { tag, text: `Stesso peso: prova a farne ${step.last.reps + 1}.` };
+      if (!step.strength || !kg) return { tag, text: `Il coach propone ${kgText(step.weight)} kg.` };
+      const expected = expectedReps(plan, step, kg);
+      return { tag, text: expected < low ? (expected < 1 ? "Ancora troppo, per ora." : `Ne faresti circa ${expected}: ancora troppo.`)
+        : expected > high ? `Ne faresti circa ${Math.min(30, expected)}: è leggero.` : `Ne faresti circa ${expected}.` };
+    }
+    const goalText = (goal, role) => `${role === "back" ? `${goal.back_min}-${goal.back_max}` : `${goal.rep_min}-${goal.rep_max}`} ripetizioni, RIR ${goal.rir}-${goal.rir + 1}`;
+
+    function openCoach() {
+      const { plan, step } = exerciseState();
+      if (!step) return;
+      const own = step.role === "back" && plan.back ? plan.back : plan, timed = plan.kind === "time";
+      const target = timed ? `${step.duration} secondi` : step.weight > 0 ? `${kgText(step.weight)} kg` : plural(step.reps, "ripetizione", "ripetizioni");
+      $("coach-title").textContent = `Perché ${target}`;
+      // In un gruppo di serie il motivo può riguardare le altre: questa è già in cima
+      const ready = own.action === "reps" && !timed && step.reps === step.last.reps;
+      const parts = [[ready ? "Questa serie è già in cima: ripetila." : own.why, own.detail === own.why ? "" : own.detail]];
+      if (!timed) {
+        parts.push(["Il tuo obiettivo", `${goalText(plan.goal, step.role)}. L'altra volta ${formatSet(step.last)}.`]);
+        if (own.action === "up") parts.push(["Se oggi va male", `Sotto le ${step.role === "back" ? plan.goal.back_min : plan.goal.rep_min} ripetizioni riprovi lo stesso peso. Se succede due volte di fila, si scende.`]);
+      }
+      $("coach-text").innerHTML = parts.map(([title, text]) => `<div><p class="text-base font-bold text-fg">${esc(title)}</p>${text ? `<p class="text-sm text-fg-3 leading-relaxed" style="margin-top:2px">${esc(text)}</p>` : ""}</div>`).join("");
+      $("coach-accept").textContent = `Provo ${target}`;
+      const changed = !timed && step.weight !== step.last.weight;
+      $("coach-refuse").classList.toggle("hidden", !changed);
+      $("coach-refuse").textContent = changed ? `Oggi resto a ${kgText(step.last.weight)} kg` : "";
+      openSheet("coach-modal");
+    }
+    function acceptCoach() {
+      const { step } = exerciseState();
+      closeModal("coach-modal");
+      if (step) editDraft({ weight: kgText(step.weight), reps: undefined });
+    }
+    function refuseCoach() {
+      const { step } = exerciseState();
+      closeModal("coach-modal");
+      if (step) editDraft({ weight: kgText(step.last.weight), reps: undefined });
+    }
+
+    // ---- Obiettivi del coach per un esercizio (da Schede o dal «Perché») ----
+    const openGoal = guard(async (name) => {
+      const data = await api(`/api/coach/goal?name=${encodeURIComponent(name)}`);
+      closeModal("coach-modal");             // da Schede resta aperto, sotto, l'esercizio che si sta modificando
+      editingGoal = data;
+      renderGoal();
+      openSheet("goal-modal");
+    });
+    function openGoalFromRoutine() { openGoal(openedRoutine.exercises[editingExercise.index].name); }
+    function renderGoal() {
+      const { name, goal, steps, has_back: hasBack } = editingGoal;
+      $("goal-title").textContent = name;
+      $("goal-source").textContent = goal.saved ? "Valori scelti da te, uguali in tutte le schede." : "Valori proposti dalle note e dalle tue ultime volte. Cambiali se non ti tornano.";
+      $("goal-reset").classList.toggle("hidden", !goal.saved);
+      const stepper = (field, label) => `<div class="flex justify-between items-center gap-3"><span class="text-sm text-fg-3">${label}</span>
+        <span class="flex items-center gap-2">
+          <button type="button" onclick="moveGoal('${field}', -1)" class="aw-chip" style="flex:none; width:44px" aria-label="${label}: diminuisci">−</button>
+          <span class="num text-center" style="width:44px; font-size:28px; font-weight:700">${goal[field]}</span>
+          <button type="button" onclick="moveGoal('${field}', 1)" class="aw-chip" style="flex:none; width:44px" aria-label="${label}: aumenta">+</button>
+        </span></div>`;
+      const range = (title, low, high) => `<div class="space-y-2"><span class="label">${title}</span>${stepper(low, "Da")}${stepper(high, "A")}</div>`;
+      const chips = (title, field, options) => `<div><span class="label">${title}</span><div class="flex" style="gap:6px">${options.map(([value, label]) =>
+        `<button type="button" onclick="pickGoal('${field}', ${value})" aria-pressed="${goal[field] === value}" class="aw-chip${goal[field] === value ? " aw-chip-on" : ""}">${label}</button>`).join("")}</div></div>`;
+      // Il campo nascosto fa riconoscere le modifiche non salvate quando si chiude la finestra trascinandola
+      $("goal-fields").innerHTML = `<input type="hidden" value="${esc(JSON.stringify(goal))}" />` + range(hasBack ? "Ripetizioni, serie pesanti" : "Ripetizioni", "rep_min", "rep_max")
+        + (hasBack ? range("Ripetizioni, back off", "back_min", "back_max") : "")
+        + chips("RIR a cui puntare", "rir", [[0, "0-1"], [1, "1-2"], [2, "2-3"]])
+        + chips("Scatto di peso, in kg", "step", steps.map(v => [v, kgText(v)]));
+    }
+    function moveGoal(field, delta) {
+      const next = { ...editingGoal.goal, [field]: editingGoal.goal[field] + delta };
+      if (next[field] < 1 || next[field] > 50 || next.rep_min >= next.rep_max || next.back_min >= next.back_max) return;
+      editingGoal.goal = next;
+      renderGoal();
+    }
+    function pickGoal(field, value) { editingGoal.goal = { ...editingGoal.goal, [field]: value }; renderGoal(); }
+    function goalChanged() {
+      closeModal("goal-modal");
+      if (activeData.active) {              // i consigli vanno ricalcolati con i nuovi obiettivi
+        delete lastSessions[exKey(editingGoal.name)];
+        if (exKey(selectedExercise) === exKey(editingGoal.name)) loadLastSession(selectedExercise);
+      }
+    }
+    const saveGoal = guard(async () => {
+      const { name, goal } = editingGoal, { saved, ...values } = goal;
+      await api("/api/coach/goal", { method: "PUT", body: JSON.stringify({ name, ...values }) });
+      goalChanged();
+      toast("Obiettivi salvati.", "ok");
+    });
+    const resetGoal = guard(async () => {
+      editingGoal = await api(`/api/coach/goal?name=${encodeURIComponent(editingGoal.name)}`, { method: "DELETE" });
+      goalChanged();
+      toast("Obiettivi proposti dall'app.", "ok");
+    });
 
     function editDraft(change) {
       const key = exKey(selectedExercise);
@@ -1712,6 +1904,9 @@
 
       $("aw-set-number").textContent = `Serie ${s.today.length + 1}`;
       $("aw-set-last").textContent = s.same ? `prima ${formatSet(s.same)}` : "";
+      const tip = coachTip(s);
+      $("aw-coach").classList.toggle("hidden", !tip);
+      if (tip) { $("aw-coach-tag").textContent = tip.tag; $("aw-coach-tip").textContent = tip.text; }
 
       // Il valore si riscrive solo se cambia: così il cursore non salta mentre l'utente scrive
       const setValue = (id, value) => { if ($(id).value !== value) $(id).value = value; };
@@ -1820,6 +2015,7 @@
     const startWorkout = guard(async (routineId) => {
       const { workout } = await post("/api/workout/start", { routine_id: routineId });
       homeChoice = null; homeMonth = null; homeDay = null;
+      rememberHold(workout.id);
       selectedExercise = "";
       activeVersion++;
       adoptActive(workout);
@@ -3064,6 +3260,7 @@
       $("ex-name").value = e.name;
       $("ex-note").value = e.note || "";
       $("ex-remove").classList.toggle("hidden", index === null);
+      $("ex-goal").classList.toggle("hidden", index === null);
       renderExerciseGroups();
       loadExerciseSuggestions();
       openSheet("exercise-modal");

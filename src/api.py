@@ -29,6 +29,7 @@ from src.auth import (
     verify_unsubscribe_signature,
 )
 from src.catalog import MUSCLE_GROUPS
+from src.coach import MAX_REPS, Coach, CoachError, exercise_goal, reset_goal, save_goal
 from src.exercises import ExerciseError, rename_exercise, rename_preview
 from src.history import history_list, month_recap, workout_detail
 from src.pages import render_index
@@ -217,6 +218,16 @@ class RoutineOrderReq(BaseModel):
 class RenameExerciseReq(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     new_name: str = Field(min_length=1, max_length=60)
+
+
+class ExerciseGoalReq(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    rep_min: int = Field(ge=1, le=MAX_REPS)
+    rep_max: int = Field(ge=1, le=MAX_REPS)
+    back_min: int = Field(ge=1, le=MAX_REPS)
+    back_max: int = Field(ge=1, le=MAX_REPS)
+    rir: int = Field(ge=0, le=2)       # il più basso del RIR a cui puntare: 1 vuol dire «1-2»
+    step: float = Field(gt=0, le=5)
 
 
 class ImportCsvReq(BaseModel):
@@ -884,7 +895,28 @@ def api_rename_exercise(req: RenameExerciseReq, user: dict = Depends(get_current
 @app.get("/api/exercises/{exercise}/last")
 def api_last_exercise_performance(exercise: str, user: dict = Depends(get_current_user)):
     data = get_last_exercise_performance(user["id"], exercise)
-    return data or {"found": False}
+    return {**data, "coach": Coach(user["id"]).plan(exercise)} if data else {"found": False}
+
+
+# Obiettivi del coach per un esercizio: proposti dall'app finché l'utente non li cambia
+@app.get("/api/coach/goal")
+def api_get_goal(name: str = Query(min_length=1, max_length=100), user: dict = Depends(get_current_user)):
+    return exercise_goal(user["id"], name)
+
+
+@app.put("/api/coach/goal")
+def api_save_goal(req: ExerciseGoalReq, user: dict = Depends(get_current_user)):
+    try:
+        save_goal(user["id"], req.name, req.model_dump(exclude={"name"}))
+    except CoachError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return exercise_goal(user["id"], req.name)
+
+
+@app.delete("/api/coach/goal")
+def api_reset_goal(name: str = Query(min_length=1, max_length=100), user: dict = Depends(get_current_user)):
+    reset_goal(user["id"], name)
+    return exercise_goal(user["id"], name)
 
 
 # --- File statici e pagine pubbliche ----------------------------------------------

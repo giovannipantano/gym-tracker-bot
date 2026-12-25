@@ -1,0 +1,331 @@
+"""
+Coach: propone peso e ripetizioni della prossima volta con regole fisse, senza modelli da addestrare.
+
+Come ragiona («doppia progressione»), separatamente per le serie pesanti e per le back off:
+1. sotto il massimo dell'intervallo: stesso peso e una ripetizione in più;
+2. tutte le serie al massimo: sale il peso di uno scatto, ma solo se la forza stimata dice che si resta nell'intervallo;
+   altrimenti lo scatto è troppo grande e si continua a salire di ripetizioni;
+3. due volte di fila sotto il minimo con lo stesso peso: si scende;
+4. dopo una pausa lunga si riprende da dove si era.
+
+La forza stimata usa Epley contando anche il RIR (80 kg × 10 con RIR 1 vale come 11 ripetizioni al cedimento).
+Senza RIR si suppone di essere arrivati al cedimento: è la stima più prudente e fa salire il peso più tardi.
+
+Le serie si riconoscono dall'ordine: quelle al peso più alto sono «main», quelle più leggere prima sono riscaldamento
+(«warmup»), quelle più leggere dopo sono back off («back»). Gli obiettivi valgono per l'esercizio, in tutte le schede.
+"""
+import re
+from datetime import datetime, timezone
+from statistics import median
+
+from src.body import list_weights
+from src.database import get_connection
+from src.progress import _by_exercise, _key, _load_workouts, _main_kind, _set_kind
+from src.routines import list_routines
+
+BANDS = [(3, 5), (5, 8), (6, 10), (8, 12), (10, 15), (12, 20), (15, 25)]   # intervalli proposti dallo storico
+DEFAULT_BAND = (8, 12)
+HISTORY_SESSIONS = 12        # volte guardate per proporre gli obiettivi
+BREAK_DAYS = 21              # oltre questi giorni si riprende senza aumenti
+MAX_DROP = 0.10              # un calo di peso non supera il 10% (o uno scatto, se da solo vale di più)
+MAX_REPS = 50
+TIME_STEP = 5                # secondi in più per gli esercizi a tempo
+STEPS = (1, 1.25, 2, 2.5, 5)
+
+
+class CoachError(ValueError):
+    """Dati non validi (messaggio in italiano, pronto da mostrare all'utente)."""
+
+
+def _num(value: float) -> str:
+    return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _reps_text(n: int) -> str:
+    return "1 ripetizione" if n == 1 else f"{n} ripetizioni"
+
+
+# ---------------------------------------------------------------------------
+# Forza stimata
+# ---------------------------------------------------------------------------
+
+def uses_body_weight(name: str) -> bool:
+    """Trazioni e dip zavorrati: il carico vero è il corpo più la zavorra."""
+    key = _key(name)
+    if any(word in key for word in ("lat machine", "macchina", "machine", "assist")):
+        return False
+    return re.search(r"\b(trazion[ei]|dips?|pull[ -]?ups?|chin[ -]?ups?)\b", key) is not None
+
+
+def strength_of(s: dict, body: float = 0) -> float:
+    return (s["weight"] + body) * (1 + (s["reps"] + (s["rir"] or 0)) / 30)
+
+
+def predict_reps(strength: float, weight: float, rir: int, body: float = 0) -> int:
+    """Ripetizioni attese con quel peso, fermandosi a `rir` dal cedimento."""
+    load = weight + body
+    return int(30 * (strength / load - 1) - rir + 1e-6) if load > 0 else MAX_REPS
+
+
+# ---------------------------------------------------------------------------
+# Obiettivi: salvati dall'utente oppure proposti da nota e storico
+# ---------------------------------------------------------------------------
+
+def parse_note(note: str) -> dict:
+    """Intervallo e RIR scritti nella nota della scheda: «8-10 rep + 2 back off», «3x8», «2xmax»."""
+    main = note.lower().split("+")[0]
+    result = {}
+    if re.search(r"\bmax\b|xmax|cediment", main):
+        result["rir"] = 0
+    if re.search(r"\d\s*(sec|s\b|min|'|\")", main):
+        return result
+    pair = re.search(r"(\d+)\s*[-–]\s*(\d+)", main)
+    single = re.search(r"\d+\s*x\s*(\d+)", main) or re.search(r"(\d+)\s*(?:rep|rip)", main)
+    if pair and 1 <= int(pair[1]) < int(pair[2]) <= MAX_REPS:
+        result["range"] = (int(pair[1]), int(pair[2]))
+    elif single and 1 <= int(single[1]) <= MAX_REPS - 2:
+        result["range"] = (int(single[1]), int(single[1]) + 2)
+    return result
+
+
+def _band(reps: list[int]) -> tuple[int, int]:
+    if not reps:
+        return DEFAULT_BAND
+    middle = median(reps)
+    return min(BANDS, key=lambda b: abs((b[0] + b[1]) / 2 - middle))
+
+
+def _roles(sets: list[dict]) -> list[str]:
+    top = max(s["weight"] for s in sets)
+    first = next(i for i, s in enumerate(sets) if s["weight"] == top)
+    return ["main" if s["weight"] == top else "warmup" if i < first else "back" for i, s in enumerate(sets)]
+
+
+def _split(sets: list[dict]) -> dict[str, list[dict]]:
+    groups = {"main": [], "back": [], "warmup": []}
+    for role, s in zip(_roles(sets), sets):
+        groups[role].append(s)
+    return groups
+
+
+def _auto_step(weights: set[float]) -> float:
+    """5 kg da 20 in su e 2,5 sotto, come i pulsanti dell'app; più fine se nello storico ci sono pesi intermedi."""
+    top = max(weights, default=0)
+    fits = [step for step in (5, 2.5, 1.25) if all(abs(w / step - round(w / step)) < 1e-6 for w in weights)]
+    finest = fits[0] if fits else 2.5
+    return min(finest, 5 if top >= 20 else 2.5)
+
+
+def auto_goal(sessions: list[list[dict]], note: str = "") -> dict:
+    """Obiettivi proposti. La nota della scheda, se indica le ripetizioni, vale più dello storico."""
+    recent = [_split(sets) for sets in sessions[-HISTORY_SESSIONS:]]
+    parsed = parse_note(note)
+    low, high = parsed.get("range") or _band([s["reps"] for g in recent for s in g["main"]])
+    back = [s for g in recent for s in g["back"]]
+    back_low, back_high = _band([s["reps"] for s in back])
+    weights = {s["weight"] for g in recent for role in ("main", "back") for s in g[role] if s["weight"] > 0}
+    return {
+        "rep_min": low, "rep_max": high, "back_min": back_low, "back_max": back_high,
+        "rir": parsed.get("rir", 1), "step": _auto_step(weights),
+    }
+
+
+GOAL_FIELDS = ("rep_min", "rep_max", "back_min", "back_max", "rir", "step")
+
+
+def _saved_goals(user_id: int) -> dict[str, dict]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT exercise_key, {', '.join(GOAL_FIELDS)} FROM exercise_goals WHERE user_id = ?", (user_id,)
+        ).fetchall()
+    return {row[0]: dict(zip(GOAL_FIELDS, row[1:])) for row in rows}
+
+
+def save_goal(user_id: int, name: str, goal: dict) -> None:
+    key = _key(name)
+    if not key:
+        raise CoachError("Manca il nome dell'esercizio")
+    for low, high in (("rep_min", "rep_max"), ("back_min", "back_max")):
+        if not 1 <= goal[low] < goal[high] <= MAX_REPS:
+            raise CoachError("Il minimo di ripetizioni deve essere più basso del massimo")
+    if goal["rir"] not in (0, 1, 2) or goal["step"] not in STEPS:
+        raise CoachError("RIR o scatto di peso non validi")
+    with get_connection() as conn:
+        conn.execute(
+            f"""INSERT OR REPLACE INTO exercise_goals (user_id, exercise_key, {', '.join(GOAL_FIELDS)})
+                VALUES (?, ?, {', '.join('?' * len(GOAL_FIELDS))})""",
+            (user_id, key, *(goal[f] for f in GOAL_FIELDS))
+        )
+
+
+def reset_goal(user_id: int, name: str) -> None:
+    """Torna agli obiettivi proposti dall'app."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM exercise_goals WHERE user_id = ? AND exercise_key = ?", (user_id, _key(name)))
+
+
+# ---------------------------------------------------------------------------
+# Regole
+# ---------------------------------------------------------------------------
+
+def _advise(name: str, now: list[dict], before: list[dict] | None, low: int, high: int, rir: int, step: float,
+            body: float | None, days_off: int) -> dict:
+    """Consiglio per un gruppo di serie (pesanti o back off): peso, ripetizioni di ogni serie e motivo."""
+    weight, reps = now[0]["weight"], [s["reps"] for s in now]
+    # Zavorra senza peso corporeo registrato: la stima non avrebbe senso, valgono solo gli intervalli
+    estimate = weight > 0 and body is not None
+    body = body or 0
+
+    def result(action, new_weight, targets, why, detail):
+        return {"action": action, "weight": new_weight, "reps": [min(MAX_REPS, max(1, r)) for r in targets],
+                "why": why, "detail": detail}
+
+    if days_off > BREAK_DAYS:
+        return result("hold", weight, reps, f"Non lo fai da {days_off} giorni: riprendi da dove eri.",
+                      "Dopo una pausa lunga si riparte dagli stessi numeri. Gli aumenti ricominciano dalla volta dopo.")
+
+    if min(reps) >= high:
+        if weight == 0:
+            return result("reps", 0, [r + 1 for r in reps], f"Sei in cima al tuo intervallo {low}-{high}.",
+                          "A corpo libero si sale di ripetizioni. Se diventano troppe, aggiungi una zavorra.")
+        new = round(weight + step, 2)
+        expected = [predict_reps(strength_of(s, body), new, rir, body) for s in now] if estimate else [low] * len(now)
+        if min(expected) >= low:
+            targets = [min(e, high) for e in expected]
+            margin = f" e tenerne {rir} di riserva" if rir else ""
+            detail = (f"Con {_num(new)} kg dovresti farne circa {targets[0]}{margin}: resti nell'intervallo, quindi si sale."
+                      if estimate else f"Sali di uno scatto e riparti da {low}.")
+            return result("up", new, targets, f"Sei in cima al tuo intervallo {low}-{high}.", detail)
+        return result("reps", weight, [r + 1 for r in reps], f"Per ora {_num(step)} kg in più sarebbero troppi.",
+                      f"Con {_num(new)} kg ne faresti circa {max(1, min(expected))}, sotto il tuo minimo di {low}. "
+                      "Conviene salire ancora di ripetizioni.")
+
+    if weight > 0 and before and before[0]["weight"] == weight and max(reps) < low and max(s["reps"] for s in before) < low:
+        new, floor = round(weight - step, 2), min(weight * (1 - MAX_DROP), weight - step)
+        strongest = max(strength_of(s, body) for s in now)
+        while estimate and new - step >= floor and predict_reps(strongest, new, rir, body) < low:
+            new = round(new - step, 2)
+        if new > 0:
+            expected = predict_reps(strongest, new, rir, body) if estimate else low
+            return result("down", new, [min(high, max(low, expected))] * len(now),
+                          f"Due volte di fila sotto le {low} ripetizioni.", "Si scende un po' e si riparte: è normale, serve a risalire.")
+
+    # Si sale di una ripetizione nelle serie che non sono ancora in cima
+    lowest = min(reps)
+    why = (f"L'ultima volta sei rimasto sotto le {low}: riprova." if max(reps) < low
+           else f"Ti manca 1 ripetizione per arrivare a {high}." if high - lowest == 1
+           else f"Prima arriva a {high} ripetizioni, poi sale il peso.")
+    return result("reps", weight, [r + 1 if r < high else r for r in reps], why,
+                  f"Il tuo intervallo è {low}-{high}. Il peso sale quando tutte le serie arrivano a {high}.")
+
+
+def _tag(action: str, delta: float, reps_delta: int) -> str:
+    if delta:
+        return f"{'+' if delta > 0 else '−'}{_num(abs(delta))} kg"
+    if reps_delta > 0:
+        return f"+{_reps_text(reps_delta)}"
+    return "come prima"
+
+
+def build_plan(name: str, sessions: list[list[dict]], goal: dict, body: float | None = 0, days_off: int = 0) -> dict | None:
+    """
+    Piano della prossima volta: una voce per ogni serie dell'ultima. `sessions`: serie dell'esercizio, dalla più vecchia.
+    `body`: peso corporeo da sommare al carico (0 = non serve, None = servirebbe ma non è registrato).
+    """
+    if not sessions:
+        return None
+    last = sessions[-1]
+    kind = _main_kind([(None, last)])
+    if any(_set_kind(s) == "time" for s in last):
+        if kind != "time" or any(_set_kind(s) != "time" for s in last):
+            return None           # serie a tempo e a ripetizioni insieme: nessuna regola sensata
+        more = 0 if days_off > BREAK_DAYS else TIME_STEP
+        why = f"Non lo fai da {days_off} giorni: riprendi da dove eri." if not more else "Un po' più dell'altra volta."
+        sets = [{"role": "main", "weight": s["weight"], "reps": 0, "duration": s["duration"] + more,
+                 "last": _last(s), "strength": None} for s in last]
+        return {"kind": "time", "goal": goal, "body": 0, "sets": sets, "has_back": False, "action": "time" if more else "hold",
+                "tag": f"+{more} secondi" if more else "come prima", "why": why, "detail": why}
+
+    now, before = _split(last), None
+    if len(sessions) > 1 and all(_set_kind(s) != "time" for s in sessions[-2]):
+        before = _split(sessions[-2])
+    ranges = {"main": ("rep_min", "rep_max"), "back": ("back_min", "back_max")}
+    advice = {
+        role: _advise(name, now[role], before[role] if before else None, goal[low], goal[high], goal["rir"], goal["step"],
+                      body, days_off)
+        for role, (low, high) in ranges.items() if now[role]
+    }
+    sets, seen = [], {"main": 0, "back": 0}
+    for role, s in zip(_roles(last), last):
+        item = {"role": role, "weight": s["weight"], "reps": s["reps"], "duration": None, "last": _last(s), "strength": None}
+        if role in advice:
+            item.update(weight=advice[role]["weight"], reps=advice[role]["reps"][seen[role]])
+            if s["weight"] > 0 and body is not None:
+                item["strength"] = round(strength_of(s, body), 3)
+            seen[role] += 1
+        sets.append(item)
+
+    main = advice["main"]
+    first = next(s for s in sets if s["role"] == "main")
+    tag = _tag(main["action"], round(main["weight"] - first["last"]["weight"], 2), main["reps"][0] - first["last"]["reps"])
+    if tag == "come prima" and main["action"] == "reps":
+        tag = "+1 nelle altre serie"       # la prima è già in cima, mancano le successive
+    return {
+        "kind": kind, "goal": goal, "body": body or 0, "sets": sets, "has_back": bool(now["back"]),
+        "action": main["action"], "tag": tag, "why": main["why"], "detail": main["detail"],
+        "back": {k: advice["back"][k] for k in ("action", "why", "detail")} if "back" in advice else None,
+    }
+
+
+def _last(s: dict) -> dict:
+    return {k: s[k] for k in ("weight", "reps", "duration", "rir")}
+
+
+# ---------------------------------------------------------------------------
+# Dati dell'utente
+# ---------------------------------------------------------------------------
+
+class Coach:
+    """Carica una volta sola ciò che serve a dare consigli su più esercizi."""
+
+    def __init__(self, user_id: int, routines: list[dict] | None = None, by_exercise: dict | None = None):
+        self.routines = list_routines(user_id) if routines is None else routines
+        self.by_exercise = _by_exercise(_load_workouts(user_id, self.routines)) if by_exercise is None else by_exercise
+        self.saved = _saved_goals(user_id)
+        weights = list_weights(user_id)
+        self.body = weights[-1]["weight_kg"] if weights else None
+        self.notes: dict[str, str] = {}
+        for routine in self.routines:
+            for e in routine["exercises"]:
+                if e["note"] and "range" not in parse_note(self.notes.get(_key(e["name"]), "")):
+                    self.notes[_key(e["name"])] = e["note"]
+
+    def _sessions(self, name: str) -> list:
+        return self.by_exercise.get(_key(name), [])
+
+    def goal(self, name: str) -> dict:
+        key = _key(name)
+        if key in self.saved:
+            return {**self.saved[key], "saved": True}
+        sets = [[s for s in sets if _set_kind(s) != "time"] for _, sets in self._sessions(name)]
+        return {**auto_goal([s for s in sets if s], self.notes.get(key, "")), "saved": False}
+
+    def has_back(self, name: str) -> bool:
+        return any(_split(sets)["back"] for _, sets in self._sessions(name)[-HISTORY_SESSIONS:])
+
+    def plan(self, name: str) -> dict | None:
+        sessions = self._sessions(name)
+        if not sessions:
+            return None
+        body = self.body if uses_body_weight(name) else 0
+        return build_plan(name, [sets for _, sets in sessions], self.goal(name), body, _days_since(sessions[-1][0]["start"]))
+
+
+def _days_since(start: str) -> int:
+    then = datetime.strptime(start[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    return max(0, (datetime.now(timezone.utc) - then).days)
+
+
+def exercise_goal(user_id: int, name: str) -> dict:
+    coach = Coach(user_id)
+    return {"name": " ".join(name.split()), "goal": coach.goal(name), "has_back": coach.has_back(name), "steps": list(STEPS)}
