@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from src import admin as admin_stats
 from src import body as body_store
 from src import config, emailer
+from src import nutrition as food_store
 from src import routines as routine_store
 from src import users as user_store
 from src.auth import (
@@ -263,6 +264,38 @@ class StrengthExercisesReq(BaseModel):
 class BodyWeightReq(BaseModel):
     weight_kg: float = Field(ge=20, le=400)
     date: str | None = Field(default=None, max_length=10)   # AAAA-MM-GG; vuoto = oggi
+
+
+class FoodReq(BaseModel):
+    """Valori per 100 g. I controlli di senso, con i messaggi, sono in src/nutrition.py."""
+    name: str = Field(max_length=200)
+    values: dict[str, float | None] = Field(max_length=40)
+
+
+class MealItemReq(BaseModel):
+    food_id: int
+    grams: float = Field(allow_inf_nan=False)
+
+
+class MealReq(BaseModel):
+    name: str = Field(max_length=200)
+    items: list[MealItemReq] = Field(max_length=200)
+
+
+class FoodEntryReq(BaseModel):
+    day: str = Field(max_length=10)      # AAAA-MM-GG, il giorno di chi scrive
+    slot: str = Field(max_length=20)
+    meal_id: int | None = None
+    food_id: int | None = None
+    grams: float | None = Field(default=None, allow_inf_nan=False)
+
+
+class FoodEntryEditReq(BaseModel):
+    grams: list[float] = Field(max_length=200)
+
+
+class FoodDayReq(BaseModel):
+    complete: bool
 
 
 class NotesReq(BaseModel):
@@ -805,6 +838,83 @@ def api_save_body_weight(req: BodyWeightReq, user: dict = Depends(get_current_us
 def api_delete_body_weight(measured_on: str, user: dict = Depends(get_current_user)):
     if not body_store.delete_weight(user["id"], measured_on):
         raise HTTPException(status_code=404, detail="Misurazione non trovata")
+    return {"status": "deleted"}
+
+
+# --- Alimentazione -----------------------------------------------------------------
+def _nutrition(call, *args):
+    try:
+        return call(*args)
+    except food_store.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except food_store.NutritionError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.get("/api/nutrition/day")
+def api_nutrition_day(day: str = Query(max_length=10), user: dict = Depends(get_current_user)):
+    return _nutrition(food_store.day_data, user["id"], day)
+
+
+@app.put("/api/nutrition/day/{day}")
+def api_nutrition_day_complete(day: str, req: FoodDayReq, user: dict = Depends(get_current_user)):
+    _nutrition(food_store.set_day_complete, user["id"], day, req.complete)
+    return _nutrition(food_store.day_data, user["id"], day)
+
+
+@app.get("/api/nutrition/library")
+def api_nutrition_library(user: dict = Depends(get_current_user)):
+    return {"foods": food_store.list_foods(user["id"]), "meals": food_store.list_meals(user["id"])}
+
+
+@app.post("/api/nutrition/foods")
+def api_create_food(req: FoodReq, user: dict = Depends(get_current_user)):
+    return _nutrition(food_store.save_food, user["id"], req.name, req.values)
+
+
+@app.put("/api/nutrition/foods/{food_id}")
+def api_update_food(food_id: int, req: FoodReq, user: dict = Depends(get_current_user)):
+    return _nutrition(food_store.save_food, user["id"], req.name, req.values, food_id)
+
+
+@app.delete("/api/nutrition/foods/{food_id}")
+def api_delete_food(food_id: int, user: dict = Depends(get_current_user)):
+    _nutrition(food_store.delete_food, user["id"], food_id)
+    return {"status": "deleted"}
+
+
+@app.post("/api/nutrition/meals")
+def api_create_meal(req: MealReq, user: dict = Depends(get_current_user)):
+    return _nutrition(food_store.save_meal, user["id"], req.name, [i.model_dump() for i in req.items])
+
+
+@app.put("/api/nutrition/meals/{meal_id}")
+def api_update_meal(meal_id: int, req: MealReq, user: dict = Depends(get_current_user)):
+    return _nutrition(food_store.save_meal, user["id"], req.name, [i.model_dump() for i in req.items], meal_id)
+
+
+@app.delete("/api/nutrition/meals/{meal_id}")
+def api_delete_meal(meal_id: int, user: dict = Depends(get_current_user)):
+    _nutrition(food_store.delete_meal, user["id"], meal_id)
+    return {"status": "deleted"}
+
+
+# Le modifiche al diario rispondono con il giorno aggiornato: l'app non deve chiederlo di nuovo
+@app.post("/api/nutrition/entries")
+def api_add_food_entry(req: FoodEntryReq, user: dict = Depends(get_current_user)):
+    entry_id = _nutrition(food_store.add_entry, user["id"], req.day, req.slot, req.meal_id, req.food_id, req.grams)
+    return {"id": entry_id, "day": _nutrition(food_store.day_data, user["id"], req.day)}
+
+
+@app.put("/api/nutrition/entries/{entry_id}")
+def api_update_food_entry(entry_id: int, req: FoodEntryEditReq, user: dict = Depends(get_current_user)):
+    day = _nutrition(food_store.update_entry, user["id"], entry_id, req.grams)
+    return _nutrition(food_store.day_data, user["id"], day)
+
+
+@app.delete("/api/nutrition/entries/{entry_id}")
+def api_delete_food_entry(entry_id: int, user: dict = Depends(get_current_user)):
+    _nutrition(food_store.delete_entry, user["id"], entry_id)
     return {"status": "deleted"}
 
 

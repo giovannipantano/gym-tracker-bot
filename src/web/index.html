@@ -182,7 +182,7 @@
     /* Icona «i»: si tocca su 44×44 senza allargare la riga */
     .info { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -13px -12px -13px -8px; vertical-align: middle; color: var(--muted); }
     #app main { overflow-x: clip; }
-    #main-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #main-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     #main-nav button { min-height: 49px; justify-content: center; }
     input[type="date"].field { -webkit-appearance: none; appearance: none; min-height: 46px; }
     .seg button { min-height: 36px; }
@@ -197,6 +197,27 @@
       #bw-row #bw-input { flex: 1; }
     }
     .odd-last > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+    /* Alimentazione */
+    .fd-total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+    .fd-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .fd-week button { display: block; width: 100%; min-width: 0; touch-action: manipulation; }
+    .fd-bar { height: 58px; display: flex; align-items: flex-end; }
+    .fd-bar span { width: 100%; border-radius: 7px; box-sizing: border-box; }
+    .fd-micro { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; font-size: 14px; }
+    .fd-micro > div { display: flex; justify-content: space-between; gap: 6px; }
+    .fd-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+    .fd-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 36px; gap: 6px; align-items: center; min-height: 60px; border-bottom: 1px solid var(--soft); }
+    .fd-grams { display: flex; align-items: center; gap: 4px; background: var(--surface-2); border-radius: 12px; padding-right: 10px; font-size: 14px; color: var(--muted); }
+    .fd-grams input, .fd-value input { width: 100%; min-width: 0; min-height: 44px; background: transparent; border: 0; outline: none; text-align: right; font-size: 20px; font-weight: 700; color: var(--fg); }
+    .fd-grams:focus-within { box-shadow: inset 0 0 0 1px var(--link); }
+    .fd-value { display: grid; grid-template-columns: minmax(0, 1fr) 84px 34px; align-items: center; min-height: 46px; border-top: 1px solid var(--soft); font-size: 15px; }
+    .fd-value input:focus { box-shadow: inset 0 -2px 0 var(--link); }
+    .fd-value input::placeholder { color: var(--faint); font-weight: 600; }
+    .fd-list { height: 44vh; overflow-y: auto; overscroll-behavior: contain; }
+    .fd-item { display: flex; align-items: center; border-top: 1px solid var(--soft); }
+    .fd-item > button:first-child { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; text-align: left; }
+    .fd-icon { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 
     /* Finestre che salgono dal basso */
     .sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.5); padding-bottom: var(--keyboard, 0px); animation: sheet-dim .2s ease; }
@@ -644,6 +665,25 @@
       </section>
 
 
+      <!-- ==================== TAB 4: ALIMENTAZIONE ==================== -->
+      <section id="tab-food" class="hidden">
+        <div id="food-main" class="space-y-4">
+          <div class="page-head">
+            <h2 class="text-2xl font-bold tracking-tight text-fg min-w-0" style="font-size:min(24px, 6.4vw)">Alimentazione</h2>
+            <div class="flex items-center shrink-0" style="margin-right:-12px">
+              <button type="button" class="fd-icon text-fg" style="font-size:22px" onclick="moveFoodDay(-1)" aria-label="Giorno prima">‹</button>
+              <button type="button" id="food-day" class="font-semibold text-fg" style="font-size:15px; min-height:44px" onclick="setFoodDay(todayLocal())"></button>
+              <button type="button" id="food-next" class="fd-icon text-fg" style="font-size:22px" onclick="moveFoodDay(1)" aria-label="Giorno dopo">›</button>
+            </div>
+          </div>
+          <div id="food-card" class="card" style="margin-top:8px"></div>
+          <div id="food-slots" class="space-y-2"></div>
+          <button type="button" id="food-done" class="hidden w-full font-semibold" style="min-height:50px; border-radius:16px; font-size:15px" onclick="toggleFoodDone()"></button>
+        </div>
+        <div id="food-meal" class="hidden space-y-4"></div>
+        <div id="food-edit" class="hidden space-y-4"></div>
+      </section>
+
       <!-- ==================== TAB 5: ACCOUNT ==================== -->
       <section id="tab-account" class="hidden space-y-4">
         <div class="page-head"><h2 class="text-2xl font-bold tracking-tight text-fg">Account</h2></div>
@@ -700,7 +740,7 @@
 
         <form class="card space-y-3 border-red-500/30" onsubmit="event.preventDefault(); deleteAccount();">
           <span class="label" style="color:var(--danger)">Elimina account</span>
-          <p class="text-xs text-muted">Cancella per sempre il tuo account e tutti i tuoi dati: allenamenti, serie e schede. L'operazione non si può annullare.</p>
+          <p class="text-xs text-muted">Cancella per sempre il tuo account e tutti i tuoi dati: allenamenti, schede, peso e alimentazione. L'operazione non si può annullare.</p>
           <input id="del-password" class="field" type="password" placeholder="Inserisci la password per confermare" autocomplete="current-password" required />
           <button type="submit" class="btn-danger">Elimina definitivamente il mio account</button>
         </form>
@@ -732,6 +772,10 @@
       <button onclick="switchTab('stats')" id="nav-stats" class="flex flex-col items-center text-faint transition">
         <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" /></svg>
         <span class="text-[10px] font-semibold tracking-tight">Progressi</span>
+      </button>
+      <button onclick="switchTab('food')" id="nav-food" class="flex flex-col items-center text-faint transition">
+        <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v6a3 3 0 006 0V3M8 3v18M17 13h-3v-3c0-3.5 1-5.8 3-7v18" /></svg>
+        <span class="text-[10px] font-semibold tracking-tight">Alimentazione</span>
       </button>
     </nav>
   </div>
@@ -937,6 +981,38 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE: AGGIUNGI UN PASTO O UN ALIMENTO ==================== -->
+  <div id="food-add-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="fa-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
+        <div class="flex justify-between items-center"><h3 id="fa-title" class="text-lg font-bold"></h3>
+          <button type="button" class="link" style="min-height:44px; font-size:15px" onclick="closeModal('food-add-modal')">Chiudi</button></div>
+        <div id="fa-tabs" class="seg flex p-1 rounded-2xl text-xs"></div>
+        <input id="fa-search" class="field" type="search" autocomplete="off" placeholder="Cerca" aria-label="Cerca" oninput="renderFoodAdd()" />
+        <div id="fa-list" class="fd-list no-scrollbar"></div>
+        <button type="button" id="fa-new" class="btn-primary" onclick="newFromFoodAdd()"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: GRAMMI ==================== -->
+  <div id="food-grams-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="fg-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <form class="space-y-4" onsubmit="event.preventDefault(); saveGrams();">
+        <h3 id="fg-title" class="text-lg font-bold"></h3>
+        <div id="fg-rows"></div>
+        <div id="fg-total" class="space-y-3"></div>
+        <div class="flex gap-2">
+          <button type="button" class="btn-secondary flex-1" onclick="closeModal('food-grams-modal')">Annulla</button>
+          <button type="submit" id="fg-save" class="btn-primary" style="flex: 1"></button>
+        </div>
+        <button type="button" id="fg-delete" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteOpenEntry()">Elimina dal giorno</button>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== MODALE: ESPORTA DATI ==================== -->
   <div id="export-modal" class="hidden sheet" role="dialog" aria-modal="true">
     <div class="sheet-box">
@@ -1074,7 +1150,7 @@
 
     // ============================ Finestre dal basso ============================
     // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
-    const SHEETS_FREE_TO_CLOSE = ["workout-list-modal", "export-modal", "message-modal"];
+    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "workout-list-modal", "export-modal", "message-modal"];
     const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
       .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
     const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
@@ -1187,7 +1263,7 @@
     // Le ultime risposte restano in localStorage: aprendo l'app si vedono subito, poi arrivano quelle nuove.
     // Ogni modifica le azzera (tranne profilo e allenamento in corso) e uscendo dall'account si cancellano tutte.
     const CACHED = ["/api/auth/me", "/api/home", "/api/workout/active", "/api/routines", "/api/history",
-      "/api/analytics/compare", "/api/progress/routines", "/api/progress/personal", "/api/body-weight"];
+      "/api/analytics/compare", "/api/progress/routines", "/api/progress/personal", "/api/body-weight", "/api/nutrition/day", "/api/nutrition/library"];
     const CACHE_PREFIX = "gym_cache:";
     function cacheEntry(path) {
       try { return JSON.parse(localStorage.getItem(CACHE_PREFIX + path)); } catch (e) { return null; }
@@ -1297,6 +1373,7 @@
       setIndex = {};
       historyData = null; historyWorkout = null; historyFilter = null;
       stopTimer();
+      resetFood();
       bodyWeights = [];
       personalData = null;
       if (weightChart) { weightChart.destroy(); weightChart = null; }
@@ -3526,6 +3603,422 @@
 
 
 
+    // ============================ Alimentazione ============================
+    // Tre pagine: la giornata, un pasto preimpostato, i valori di un alimento. I valori sono sempre per 100 g; null = non indicato.
+    // Il diario conserva una copia dei valori, quindi correggere un alimento non cambia i giorni passati.
+    const SLOTS = [["breakfast", "Colazione"], ["lunch", "Pranzo"], ["snacks", "Spuntini"], ["dinner", "Cena"]];
+    const slotName = (slot) => SLOTS.find(s => s[0] === slot)[1];
+    const FOOD_FIELDS = [["kcal", "Calorie", "kcal"], ["protein", "Proteine", "g"], ["carbs", "Carboidrati", "g"], ["sugars", "di cui zuccheri", "g"],
+      ["fat", "Grassi", "g"], ["saturated", "di cui saturi", "g"], ["fiber", "Fibre", "g"], ["salt", "Sale", "g"],
+      ["iron", "Ferro", "mg"], ["calcium", "Calcio", "mg"], ["potassium", "Potassio", "mg"], ["vitamin_c", "Vitamina C", "mg"]];
+    const NEEDED = ["kcal", "protein", "carbs", "fat"], MINERALS = ["iron", "calcium", "potassium", "vitamin_c"];
+    const MICRO_LABELS = { sugars: "Zuccheri", saturated: "Saturi" };
+    let foodDay = null;          // giorno mostrato (AAAA-MM-GG)
+    let foodData = null;         // { day, complete, entries, week }
+    let library = null;          // { foods, meals }
+    let openSlots = new Set();   // momenti della giornata aperti
+    let foodSlot = null;         // dove si sta aggiungendo
+    let foodAddTab = "meals";    // meals | foods
+    let foodPicking = false;     // si sceglie un alimento per il pasto in modifica, non per il diario
+    let mealDraft = null;        // { id, items: [{ name, values, food_id, grams }], start }
+    let foodDraft = null;        // { id, from: "main" | "meal", start }
+    let gramsSheet = null;       // { kind: "add" | "pick" | "entry", title, items, id }
+    let foodBusy = false;
+
+    function resetFood() {
+      foodDay = foodData = library = foodSlot = mealDraft = foodDraft = gramsSheet = null;
+      openSlots = new Set(); foodAddTab = "meals"; foodPicking = false; foodBusy = false;
+      ["food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
+      $("food-card").innerHTML = skeleton(230);
+      $("food-done").classList.add("hidden");
+    }
+    const parseNum = (text) => { const t = String(text ?? "").trim().replace(",", "."); return t === "" ? null : Number(t); };
+    const gramsOf = (item) => { const g = parseNum(item.grams); return g > 0 ? g : 0; };   // vuoto o testo sbagliato = 0
+    const inputNum = (n) => n === null || n === undefined ? "" : String(n).replace(".", ",");
+    const foodById = (id) => library.foods.find(f => f.id === id);
+    const shownEntries = () => foodData.entries.filter(e => !hiddenItems.has(`food:${e.id}`));
+    const mealItems = (meal) => meal.items.map(i => { const f = foodById(i.food_id); return { food_id: f.id, name: f.name, values: f.values, grams: i.grams }; });
+
+    // Somma i nutrienti; missing = alimenti che non indicano quel valore
+    function sumFood(items) {
+      const out = { missing: {} };
+      FOOD_FIELDS.forEach(([key]) => {
+        out[key] = 0;
+        items.forEach(i => { if (i.values[key] === null) (out.missing[key] = out.missing[key] || []).push(i.name); else out[key] += i.values[key] * gramsOf(i) / 100; });
+      });
+      return out;
+    }
+    const macroShort = (t) => `P ${fmtNum(Math.round(t.protein))} · C ${fmtNum(Math.round(t.carbs))} · G ${fmtNum(Math.round(t.fat))}`;
+    const macrosHtml = (t) => `<div class="fd-three">${[["Proteine", t.protein], ["Carboidrati", t.carbs], ["Grassi", t.fat]].map(([label, g]) =>
+      `<div><div class="num font-bold" style="font-size:24px; line-height:1">${fmtNum(Math.round(g))} g</div><div class="text-muted" style="font-size:13px; margin-top:4px">${label}</div></div>`).join("")}</div>`;
+    function microHtml(items) {
+      const t = sumFood(items), keys = FOOD_FIELDS.filter(([key]) => !NEEDED.includes(key));
+      const names = [...new Set(keys.flatMap(([key]) => t.missing[key] || []))];
+      return `<div class="fd-micro">${keys.map(([key, label, unit]) => {
+        const none = (t.missing[key] || []).length === items.length;
+        return `<div><span class="text-muted">${MICRO_LABELS[key] || label}</span><span class="font-semibold">${none ? "–" : `${fmtNum(t[key] >= 20 ? Math.round(t[key]) : t[key])} ${unit}`}</span></div>`;
+      }).join("")}</div>${names.length ? `<p class="text-muted" style="font-size:13px; margin-top:10px">Valori minimi: mancano alcuni dati di ${esc(names.slice(0, 3).join(", "))}${names.length > 3 ? ` e altri ${names.length - 3}` : ""}.</p>` : ""}`;
+    }
+
+    // ---- La giornata ----
+    const dayPath = (day) => `/api/nutrition/day?day=${day}`;
+    const loadFood = guard(async () => {
+      const day = foodDay;
+      renderFoodDay();
+      if (!foodData || foodData.day !== day) { $("food-card").innerHTML = skeleton(230); $("food-slots").innerHTML = ""; $("food-done").classList.add("hidden"); }
+      await showFresh([dayPath(day), "/api/nutrition/library"], (data, lib) => {
+        library = lib;
+        if (day !== foodDay) return;   // intanto si è passati a un altro giorno
+        foodData = data;
+        renderFood();
+      });
+    });
+    function setFoodDay(day) {
+      if (day > todayLocal() || day === foodDay) return;
+      foodDay = day;
+      openSlots.clear();
+      loadFood();
+    }
+    function moveFoodDay(delta) {
+      const [y, m, d] = foodDay.split("-").map(Number);
+      setFoodDay(isoDay(new Date(y, m - 1, d + delta)));
+    }
+    function renderFoodDay() {
+      const [y, m, d] = foodDay.split("-").map(Number), today = todayLocal(), now = new Date();
+      const yesterday = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      $("food-day").textContent = foodDay === today ? "Oggi" : foodDay === yesterday ? "Ieri"
+        : new Date(y, m - 1, d).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+      $("food-next").disabled = foodDay >= today;
+      $("food-next").style.opacity = foodDay >= today ? .35 : 1;
+    }
+    // Dopo una modifica la copia sul telefono si riscrive, così la sezione si riapre subito
+    function keepFood(data) {
+      if (data) { cacheSet(dayPath(data.day), data); if (data.day === foodDay) foodData = data; }
+      cacheSet("/api/nutrition/library", library);
+      if (foodData) renderFood();
+    }
+
+    function renderFood() {
+      renderFoodDay();
+      const entries = shownEntries(), items = entries.flatMap(e => e.items), t = sumFood(items), today = todayLocal();
+      const week = foodData.week.map(w => w.day === foodDay ? { ...w, kcal: t.kcal, complete: foodData.complete } : w);
+      const max = Math.max(1, ...week.map(w => w.kcal)), trained = homeData ? workoutsByDay() : {};
+      const open = (w) => w.day < today && w.kcal > 0 && !w.complete;
+      const detailsOpen = $("food-more") && $("food-more").open;
+      $("food-card").innerHTML = `
+        <div class="fd-total">
+          <div><div class="text-muted" style="font-size:13px">Calorie</div><div class="num font-bold" style="font-size:min(58px, 16vw); line-height:1">${fmtNum(Math.round(t.kcal))}</div></div>
+          <div class="space-y-2">${[["Proteine", t.protein], ["Carboidrati", t.carbs], ["Grassi", t.fat]].map(([label, g]) =>
+            `<div class="flex justify-between items-center gap-2"><span class="text-muted" style="font-size:13px">${label}</span><span class="num font-bold" style="font-size:20px; line-height:1.1">${fmtNum(Math.round(g))} g</span></div>`).join("")}</div>
+        </div>
+        <div class="fd-week" style="margin-top:16px">${week.map((w, i) => {
+          const work = (trained[w.day] || [])[0], here = w.day === foodDay, color = here ? "var(--fg)" : work ? routineColor(work.routine_id) : "var(--seg-on)";
+          const shape = open(w) ? `border:2px dashed ${here ? "var(--fg)" : "var(--faint)"}` : `background:${w.kcal ? color : "var(--surface-2)"}`;
+          return `<button type="button" onclick="setFoodDay('${w.day}')" ${w.day > today ? "disabled" : ""} aria-label="${WEEKDAYS[i]} ${Number(w.day.slice(8))}: ${fmtNum(Math.round(w.kcal))} calorie${open(w) ? ", da completare" : ""}" ${here ? 'aria-current="date"' : ""}>
+            <span class="fd-bar"><span style="height:${w.kcal ? Math.max(6, Math.round(w.kcal / max * 58)) : 3}px; ${shape}"></span></span>
+            <span class="block ${here ? "text-fg font-bold" : "text-muted font-semibold"}" style="font-size:12px; margin-top:4px">${WEEKDAYS[i]}</span></button>`;
+        }).join("")}</div>
+        ${week.some(open) ? `<p class="text-muted" style="font-size:12px; margin-top:8px">Tratteggiati: giorni non segnati come completi.</p>` : ""}
+        ${items.length ? `<details id="food-more" ${detailsOpen ? "open" : ""} style="margin-top:8px"><summary class="font-semibold text-fg" style="cursor:pointer; font-size:15px; padding:10px 0">Altri valori</summary>${microHtml(items)}</details>` : ""}`;
+
+      $("food-slots").innerHTML = SLOTS.map(([slot, label]) => {
+        const mine = entries.filter(e => e.slot === slot), sum = sumFood(mine.flatMap(e => e.items)), isOpen = mine.length > 0 && openSlots.has(slot);
+        return `<div class="tile" style="border-radius:20px">
+          <div class="flex items-center" style="padding:8px 6px 8px 16px; min-height:62px">
+            <button type="button" ${mine.length ? `onclick="toggleSlot('${slot}')" aria-expanded="${isOpen}"` : `onclick="openFoodAdd('${slot}')"`} class="flex-1 min-w-0 flex justify-between items-center gap-2 text-left" style="min-height:44px">
+              <span class="min-w-0"><span class="block font-bold text-fg">${label}</span><span class="block text-muted truncate" style="font-size:13px">${esc(mine.map(e => e.name).join(", ")) || "Niente ancora"}</span></span>
+              ${mine.length ? `<span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${fmtNum(Math.round(sum.kcal))} kcal</span><span class="text-muted block" style="font-size:12px">${macroShort(sum)}</span></span>` : ""}
+            </button>
+            <button type="button" class="fd-icon text-fg" style="font-size:26px" onclick="openFoodAdd('${slot}')" aria-label="Aggiungi a ${label}">+</button>
+          </div>
+          ${isOpen ? `<div style="padding:0 16px 8px">${mine.map(e => `<div class="swipe swipe-row"><div class="swipe-bg">Elimina</div>
+            <button type="button" class="swipe-fg w-full flex justify-between items-center gap-2 text-left border-t border-soft" style="background:var(--surface); min-height:48px" data-swipe="food" data-arg="${Number(e.id)}" onclick="openEntry(${Number(e.id)})">
+              <span class="text-sm text-fg-2 truncate">${esc(e.name)}${e.items.length === 1 ? ` <span class="text-muted">${fmtNum(e.items[0].grams)} g</span>` : ""}</span>
+              <span class="num font-semibold shrink-0" style="font-size:17px">${fmtNum(Math.round(sumFood(e.items).kcal))} kcal</span></button></div>`).join("")}</div>` : ""}
+        </div>`;
+      }).join("");
+
+      $("food-done").classList.toggle("hidden", !entries.length && !foodData.complete);
+      $("food-done").textContent = foodData.complete ? "✓ Giornata completa" : "Giornata completa";
+      $("food-done").setAttribute("aria-pressed", String(foodData.complete));
+      Object.assign($("food-done").style, foodData.complete ? { background: "var(--fg)", color: "var(--bg)" } : { background: "var(--surface)", color: "var(--fg)" });
+    }
+    function toggleSlot(slot) { if (!openSlots.delete(slot)) openSlots.add(slot); renderFood(); }
+    const toggleFoodDone = guard(async () => {
+      const day = foodDay, data = foodData, complete = !data.complete;
+      data.complete = complete;
+      renderFood();
+      try { keepFood(await api(`/api/nutrition/day/${day}`, { method: "PUT", body: JSON.stringify({ complete }) })); }
+      catch (e) { data.complete = !complete; if (foodData === data) renderFood(); throw e; }
+    });
+
+    // ---- Aggiungere: pasti pronti o singoli alimenti ----
+    function openFoodAdd(slot, picking = false) {
+      if (!library) return;
+      if (slot) foodSlot = slot;
+      foodPicking = picking;
+      if (picking) foodAddTab = "foods";
+      else if (!library.meals.length && library.foods.length) foodAddTab = "foods";
+      $("fa-title").textContent = picking ? "Scegli un alimento" : slotName(foodSlot);
+      $("fa-search").value = "";
+      renderFoodAdd();
+      $("fa-list").scrollTop = 0;
+      openSheet("food-add-modal");
+    }
+    function setFoodAddTab(tab) { foodAddTab = tab; $("fa-search").value = ""; renderFoodAdd(); $("fa-list").scrollTop = 0; }
+    function renderFoodAdd() {
+      const meals = foodAddTab === "meals", words = $("fa-search").value.toLowerCase().split(/\s+/).filter(Boolean);
+      $("fa-tabs").classList.toggle("hidden", foodPicking);
+      $("fa-tabs").innerHTML = segmentedHtml([{ value: "meals", label: "Pasti" }, { value: "foods", label: "Alimenti" }], foodAddTab, "setFoodAddTab");
+      $("fa-new").textContent = meals ? "Nuovo pasto" : "Nuovo alimento";
+      const all = meals ? library.meals : library.foods;
+      const list = all.filter(x => !hiddenItems.has(`${meals ? "meal" : "fooditem"}:${x.id}`) && words.every(w => x.name.toLowerCase().includes(w)));
+      $("fa-search").classList.toggle("hidden", all.length < 6);
+      $("fa-list").innerHTML = list.map(x => {
+        const t = meals ? sumFood(mealItems(x)) : x.values;
+        return `<div class="fd-item"><button type="button" onclick="${meals ? "addMeal" : "openFoodGrams"}(${Number(x.id)})">
+            <span class="min-w-0"><span class="block font-semibold text-fg truncate" style="font-size:15px">${esc(x.name)}</span><span class="block text-muted" style="font-size:13px">${macroShort(t)}</span></span>
+            <span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${fmtNum(Math.round(t.kcal))} kcal</span>${meals ? "" : `<span class="text-muted block" style="font-size:12px">per 100 g</span>`}</span></button>
+          <button type="button" class="fd-icon" style="margin-right:-8px" onclick="${meals ? "openMeal" : "openFood"}(${Number(x.id)})" aria-label="Modifica ${esc(x.name)}"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19zM14.5 6.5l3 3"/></svg></button></div>`;
+      }).join("") || `<p class="text-sm text-muted" style="padding:14px 0">${words.length ? "Nessun risultato." : meals ? (library.foods.length
+        ? "Un pasto è un insieme di alimenti con i loro grammi: lo prepari una volta e poi lo aggiungi con un tocco."
+        : "Prima aggiungi gli alimenti che mangi di solito, poi li unisci in un pasto.") : "Copia i valori dall'etichetta: servono una volta sola."}</p>`;
+    }
+    function newFromFoodAdd() { if (foodAddTab === "meals") openMeal(null); else openFood(null); }
+
+    const saveEntry = guard(async (body, name) => {
+      if (foodBusy) return;
+      foodBusy = true;
+      const slot = foodSlot, day = foodDay;
+      try {
+        const res = await post("/api/nutrition/entries", { day, slot, ...body });
+        // Quello appena usato va in cima all'elenco, come farà il server
+        const key = body.meal_id ? "meals" : "foods", used = library[key].find(x => x.id === (body.meal_id || body.food_id));
+        if (body.grams) used.usual_grams = body.grams;
+        library[key] = [used, ...library[key].filter(x => x !== used)];
+        closeModal("food-grams-modal");
+        closeModal("food-add-modal");
+        keepFood(res.day);
+        toast(`${name} in ${slotName(slot)}`, "ok", { label: "Annulla", run: guard(async () => {
+          await api(`/api/nutrition/entries/${res.id}`, { method: "DELETE" });
+          if (foodData && foodData.day === day) keepFood({ ...foodData, entries: foodData.entries.filter(e => e.id !== res.id) });
+        }) });
+      } finally { foodBusy = false; }
+    });
+    function addMeal(id) { saveEntry({ meal_id: id }, library.meals.find(m => m.id === id).name); }
+
+    // ---- Grammi: di un alimento da aggiungere, o di una voce già nel diario ----
+    const gramsRowHtml = (item, i, handler) => `<div class="fd-row"><div class="min-w-0"><div class="font-semibold text-fg truncate" style="font-size:15px">${esc(item.name)}</div>
+        <div class="text-muted" style="font-size:13px" data-kcal="${i}">${fmtNum(Math.round(sumFood([item]).kcal))} kcal</div></div>
+      <label class="fd-grams"><input class="num" type="text" inputmode="decimal" maxlength="6" value="${esc(inputNum(item.grams))}" oninput="${handler}(${i}, this.value)" onfocus="this.select()" aria-label="Grammi di ${esc(item.name)}" />g</label>
+      <button type="button" class="fd-icon" style="width:36px; font-size:20px" onclick="${handler}(${i}, null)" aria-label="Togli ${esc(item.name)}">✕</button></div>`;
+    const kcalHtml = (t) => `<div class="text-center"><span class="num font-bold" style="font-size:44px; line-height:1">${fmtNum(Math.round(t.kcal))}</span><span class="text-muted text-sm"> kcal</span></div>`;
+
+    function openFoodGrams(id) {
+      const f = foodById(id);
+      gramsSheet = { kind: foodPicking ? "pick" : "add", title: f.name, items: [{ food_id: id, name: f.name, values: f.values, grams: f.usual_grams || 100 }] };
+      openGramsSheet();
+    }
+    function openEntry(id) {
+      const e = foodData.entries.find(x => x.id === id);
+      gramsSheet = { kind: "entry", id, title: e.name, all: e.items, items: e.items.map((x, index) => ({ ...x, index })) };
+      openGramsSheet();
+    }
+    function openGramsSheet() {
+      $("fg-title").textContent = gramsSheet.title;
+      $("fg-save").textContent = gramsSheet.kind === "entry" ? "Salva" : "Aggiungi";
+      $("fg-delete").classList.toggle("hidden", gramsSheet.kind !== "entry");
+      renderGrams();
+      openSheet("food-grams-modal");
+    }
+    function renderGrams() {
+      const { items } = gramsSheet;
+      $("fg-rows").innerHTML = items.length === 1
+        ? `<label class="fd-grams" style="width:170px; margin:0 auto; border-radius:20px; padding:0 18px 0 0; font-size:20px"><input class="num" style="min-height:84px; font-size:50px" type="text" inputmode="decimal" maxlength="6" value="${esc(inputNum(items[0].grams))}" oninput="setSheetGrams(0, this.value)" onfocus="this.select()" aria-label="Grammi" />g</label>`
+        : items.map((item, i) => gramsRowHtml(item, i, "setSheetGrams")).join("");
+      renderGramsTotal();
+    }
+    function renderGramsTotal() { const t = sumFood(gramsSheet.items); $("fg-total").innerHTML = kcalHtml(t) + macrosHtml(t); }
+    function updateRowKcal(root, item, i) { const el = $(root).querySelector(`[data-kcal="${i}"]`); if (el) el.textContent = `${fmtNum(Math.round(sumFood([item]).kcal))} kcal`; }
+    function setSheetGrams(i, text) {
+      const { items } = gramsSheet;
+      if (text === null) { items.splice(i, 1); renderGrams(); return; }
+      items[i].grams = text;
+      updateRowKcal("fg-rows", items[i], i);
+      renderGramsTotal();
+    }
+    const saveGrams = guard(async () => {
+      const s = gramsSheet;
+      if (s.items.some(i => !gramsOf(i))) return toast("Scrivi quanti grammi.");
+      if (s.kind === "add") return saveEntry({ food_id: s.items[0].food_id, grams: gramsOf(s.items[0]) }, s.title);
+      if (s.kind === "pick") {
+        mealDraft.items.push(s.items[0]);
+        renderMealItems();
+        closeModal("food-grams-modal");
+        closeModal("food-add-modal");
+        return;
+      }
+      if (foodBusy) return;
+      foodBusy = true;
+      try {
+        const grams = s.all.map((_, index) => { const item = s.items.find(i => i.index === index); return item ? gramsOf(item) : 0; });
+        const data = await api(`/api/nutrition/entries/${s.id}`, { method: "PUT", body: JSON.stringify({ grams }) });
+        closeModal("food-grams-modal");
+        keepFood(data);
+      } finally { foodBusy = false; }
+    });
+    function deleteOpenEntry() { closeModal("food-grams-modal"); deleteEntry(gramsSheet.id); }
+    function deleteEntry(id) {
+      const day = foodDay, entry = foodData.entries.find(e => e.id === id), refresh = () => { if (foodData && foodDay === day) renderFood(); };
+      deleteWithUndo({
+        key: `food:${id}`, message: `${entry.name} eliminato`, path: `/api/nutrition/entries/${id}`,
+        remove: refresh, restore: refresh,
+        after() { if (foodData && foodData.day === day) foodData.entries = foodData.entries.filter(e => e.id !== id); refresh(); }
+      });
+    }
+
+    // ---- Pagine: pasto e alimento ----
+    function showFoodPage(page, motion) {   // main | meal | edit
+      hideToast();
+      ["main", "meal", "edit"].forEach(p => $(`food-${p}`).classList.toggle("hidden", p !== page));
+      if (motion) playIn($(`food-${page}`), motion);
+      window.scrollTo(0, 0);
+    }
+    const leaveAnyway = () => showMessage("Uscire senza salvare?", "Le modifiche andranno perse.", "Esci", { danger: true, cancel: "Resta qui" });
+    const mealState = () => JSON.stringify([$("fm-name").value.trim(), mealDraft.items.map(i => [i.food_id, String(i.grams)])]);
+
+    function openMeal(id) {
+      const meal = id === null ? null : library.meals.find(m => m.id === id);
+      closeModal("food-add-modal");
+      mealDraft = { id, items: meal ? mealItems(meal) : [] };
+      $("food-meal").innerHTML = `
+        <button type="button" class="back" onclick="leaveMeal()">‹ Alimentazione</button>
+        <h2 class="text-2xl font-bold tracking-tight text-fg">${meal ? "Modifica pasto" : "Nuovo pasto"}</h2>
+        <input id="fm-name" class="field font-semibold" maxlength="80" autocomplete="off" placeholder="Nome, es. Pollo e riso" aria-label="Nome del pasto" value="${esc(meal ? meal.name : "")}" />
+        <div class="tile" style="border-radius:28px; padding:4px 16px"><div id="fm-items"></div>
+          <button type="button" class="w-full text-left font-semibold text-fg" style="min-height:50px; font-size:15px" onclick="openFoodAdd(null, true)">+ Aggiungi alimento</button></div>
+        <div id="fm-total" class="card space-y-4"></div>
+        <button type="button" class="btn-primary" style="min-height:54px" onclick="saveMeal()">Salva pasto</button>
+        ${meal ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteMeal()">Elimina pasto</button>` : ""}`;
+      renderMealItems();
+      mealDraft.start = mealState();
+      showFoodPage("meal", "in-next");
+    }
+    function renderMealItems() {
+      $("fm-items").innerHTML = mealDraft.items.map((item, i) => gramsRowHtml(item, i, "setMealGrams")).join("");
+      renderMealTotal();
+    }
+    function renderMealTotal() {
+      const { items } = mealDraft, t = sumFood(items);
+      $("fm-total").classList.toggle("hidden", !items.length);
+      $("fm-total").innerHTML = items.length ? `${kcalHtml(t)}${macrosHtml(t)}<div class="border-t border-soft" style="padding-top:12px">${microHtml(items)}</div>` : "";
+    }
+    function setMealGrams(i, text) {
+      if (text === null) { mealDraft.items.splice(i, 1); renderMealItems(); return; }
+      mealDraft.items[i].grams = text;
+      updateRowKcal("fm-items", mealDraft.items[i], i);
+      renderMealTotal();
+    }
+    async function leaveMeal() {
+      if (mealState() !== mealDraft.start && !await leaveAnyway()) return;
+      showFoodPage("main", "in-back");
+    }
+    const saveMeal = guard(async () => {
+      const { id, items } = mealDraft, name = $("fm-name").value.trim();
+      if (!name) return toast("Scrivi il nome del pasto.");
+      if (!items.length) return toast("Aggiungi almeno un alimento.");
+      if (items.some(i => !gramsOf(i))) return toast("Scrivi i grammi di ogni alimento.");
+      if (foodBusy) return;
+      foodBusy = true;
+      try {
+        const body = JSON.stringify({ name, items: items.map(i => ({ food_id: i.food_id, grams: gramsOf(i) })) });
+        const saved = await api(id === null ? "/api/nutrition/meals" : `/api/nutrition/meals/${id}`, { method: id === null ? "POST" : "PUT", body });
+        library.meals = id === null ? [saved, ...library.meals] : library.meals.map(m => m.id === id ? saved : m);
+        showFoodPage("main", "in-back");
+        keepFood();
+        foodAddTab = "meals";
+        openFoodAdd();
+      } finally { foodBusy = false; }
+    });
+    function deleteMeal() {
+      const { id } = mealDraft, before = library.meals, meal = before.find(m => m.id === id);
+      showFoodPage("main", "in-back");
+      deleteWithUndo({
+        key: `meal:${id}`, message: `${meal.name} eliminato`, path: `/api/nutrition/meals/${id}`,
+        remove() { library.meals = before.filter(m => m.id !== id); }, restore() { if (library) library.meals = before; }
+      });
+    }
+
+    const foodState = () => JSON.stringify([...$("food-edit").querySelectorAll("input")].map(i => i.value));
+    function openFood(id) {
+      const food = id === null ? null : foodById(id), from = foodPicking ? "meal" : "main";
+      closeModal("food-add-modal");
+      foodDraft = { id, from };
+      const field = ([key, label, unit]) => `<label class="fd-value ${label.startsWith("di cui") ? "text-muted" : "text-fg"}"><span ${label.startsWith("di cui") ? 'style="padding-left:14px"' : ""}>${label}</span>
+        <input id="fv-${key}" class="num" type="text" inputmode="decimal" maxlength="8" autocomplete="off" value="${esc(food ? inputNum(food.values[key]) : "")}" placeholder="${NEEDED.includes(key) ? "0" : "–"}" oninput="checkFood()" />
+        <span class="text-muted" style="font-size:13px; padding-left:6px">${unit}</span></label>`;
+      const minerals = food && MINERALS.some(key => food.values[key] !== null);
+      $("food-edit").innerHTML = `
+        <button type="button" class="back" onclick="leaveFood()">‹ ${from === "meal" ? "Pasto" : "Alimentazione"}</button>
+        <h2 class="text-2xl font-bold tracking-tight text-fg">${food ? "Modifica alimento" : "Nuovo alimento"}</h2>
+        <input id="fe-name" class="field font-semibold" maxlength="80" autocomplete="off" placeholder="Nome dell'alimento" aria-label="Nome dell'alimento" value="${esc(food ? food.name : "")}" />
+        <div class="tile" style="border-radius:28px; padding:12px 16px 6px">
+          <div class="font-semibold text-muted" style="font-size:13px; padding-bottom:6px">Per 100 g</div>
+          ${FOOD_FIELDS.filter(([key]) => !MINERALS.includes(key)).map(field).join("")}
+          <details class="border-t border-soft" ${minerals ? "open" : ""}><summary class="text-fg" style="cursor:pointer; font-size:15px; padding:13px 0">Vitamine e minerali</summary>${FOOD_FIELDS.filter(([key]) => MINERALS.includes(key)).map(field).join("")}</details>
+        </div>
+        <p id="fe-warn" class="hidden text-sm font-semibold text-warn" role="alert">Le calorie non tornano con proteine, carboidrati e grassi. Ricontrolla.</p>
+        <button type="button" class="btn-primary" style="min-height:54px" onclick="saveFood()">Salva alimento</button>
+        ${food ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteFood()">Elimina alimento</button>` : ""}`;
+      foodDraft.start = foodState();
+      showFoodPage("edit", "in-next");
+    }
+    // Avvisa se le calorie sono lontane da quelle calcolate (4 per grammo di proteine e carboidrati, 9 di grassi, 2 di fibre). Non blocca: l'alcol, per esempio, fa eccezione.
+    function checkFood() {
+      const v = (key) => parseNum($(`fv-${key}`).value), full = NEEDED.every(key => v(key) !== null);
+      const calc = v("protein") * 4 + v("carbs") * 4 + v("fat") * 9 + v("fiber") * 2;
+      $("fe-warn").classList.toggle("hidden", !full || Math.abs(calc - v("kcal")) <= Math.max(20, v("kcal") * .2));
+    }
+    async function leaveFood() {
+      if (foodState() !== foodDraft.start && !await leaveAnyway()) return;
+      showFoodPage(foodDraft.from, "in-back");
+    }
+    const saveFood = guard(async () => {
+      const { id, from } = foodDraft, name = $("fe-name").value.trim(), values = {};
+      if (!name) return toast("Scrivi il nome dell'alimento.");
+      for (const [key, label] of FOOD_FIELDS) {
+        values[key] = parseNum($(`fv-${key}`).value);
+        if (Number.isNaN(values[key])) return toast(`${label}: scrivi un numero.`);
+        if (values[key] === null && NEEDED.includes(key)) return toast(`${label}: scrivi il valore, 0 se non ce ne sono.`);
+      }
+      if (foodBusy) return;
+      foodBusy = true;
+      try {
+        const saved = await api(id === null ? "/api/nutrition/foods" : `/api/nutrition/foods/${id}`, { method: id === null ? "POST" : "PUT", body: JSON.stringify({ name, values }) });
+        library.foods = id === null ? [saved, ...library.foods] : library.foods.map(f => f.id === id ? saved : f);
+        if (from === "meal") {   // il pasto in modifica usa subito i valori corretti
+          mealDraft.items.forEach(i => { if (i.food_id === saved.id) Object.assign(i, { name: saved.name, values: saved.values }); });
+          renderMealItems();
+        }
+        showFoodPage(from, "in-back");
+        keepFood();
+        foodAddTab = "foods";
+        openFoodAdd(null, from === "meal");
+        if (id === null) openFoodGrams(saved.id);
+      } finally { foodBusy = false; }
+    });
+    function deleteFood() {
+      const { id, from } = foodDraft, before = library.foods, food = foodById(id);
+      const used = library.meals.filter(m => m.items.some(i => i.food_id === id)).map(m => m.name);
+      if (from === "meal" && mealDraft.items.some(i => i.food_id === id) && !used.length) used.push("il pasto che stai preparando");
+      if (used.length) return showMessage(`${food.name} è in uso`, `Prima toglilo da: ${used.join(", ")}.`, "Ho capito", { cancel: "" });
+      showFoodPage(from, "in-back");
+      deleteWithUndo({
+        key: `fooditem:${id}`, message: `${food.name} eliminato`, path: `/api/nutrition/foods/${id}`,
+        remove() { library.foods = before.filter(f => f.id !== id); }, restore() { if (library) library.foods = before; }
+      });
+    }
+
     // ============================ Scorri per eliminare ============================
     // Trascinando a sinistra un elemento con data-swipe si scopre lo strato rosso "Elimina";
     // oltre la soglia parte la stessa eliminazione dei pulsanti (con la stessa conferma).
@@ -3534,6 +4027,7 @@
       workout: (a) => deleteWorkout(Number(a)),
       routine: (a) => deleteRoutine(Number(a)),
       weight: (a) => deleteBodyWeight(a),
+      food: (a) => deleteEntry(Number(a)),
     };
     (function initSwipe() {
       const THRESHOLD = 90;
@@ -3685,7 +4179,7 @@
     });
 
     const deleteAccount = guard(async () => {
-      if (!await showMessage("Eliminare l'account?", "Perdi per sempre allenamenti, serie, schede e peso. Non si può annullare.", "Elimina per sempre", { danger: true })) return;
+      if (!await showMessage("Eliminare l'account?", "Perdi per sempre allenamenti, schede, peso e alimentazione. Non si può annullare.", "Elimina per sempre", { danger: true })) return;
       await post("/api/auth/delete-account", { password: $("del-password").value });
       $("del-password").value = "";
       forceLogout();
@@ -3703,8 +4197,8 @@
       const inWorkout = (t) => t === "workout" || t === "routines";
       const sameTop = inWorkout(currentTab) && inWorkout(tab) && !activeData.active && $("routine-page").classList.contains("hidden");
       currentTab = tab;
-      ["workout", "history", "stats", "routines", "account"].forEach(t => $(`tab-${t}`).classList.add("hidden"));
-      ["workout", "history", "stats", "account"].forEach(t => {
+      ["workout", "history", "stats", "routines", "food", "account"].forEach(t => $(`tab-${t}`).classList.add("hidden"));
+      ["workout", "history", "stats", "food", "account"].forEach(t => {
         const on = t === tab || (t === "workout" && tab === "routines");
         $(`nav-${t}`).classList.toggle("text-brand", on);
         $(`nav-${t}`).classList.toggle("text-faint", !on);
@@ -3723,6 +4217,7 @@
       if (tab === "history") await loadHistory();
       if (tab === "stats") { showProgressPage("main"); await switchStatsView(statsView); }
       if (tab === "routines") { showRoutinePage(false); openedRoutine = null; await routineQueue; await loadRoutines(); }
+      if (tab === "food") { foodDay = todayLocal(); showFoodPage("main"); await loadFood(); }
       if (tab === "account") {
         // Aggiorna il profilo: l'email potrebbe essere stata verificata da un altro dispositivo
         try { me = await api("/api/auth/me"); } catch (e) { if (e.silent) return; }

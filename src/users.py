@@ -6,6 +6,7 @@ import sqlite3
 from src.auth import new_token
 from src.config import SESSION_DAYS
 from src.database import get_connection
+from src.nutrition import delete_nutrition, export_nutrition
 from src.routines import list_routines
 
 
@@ -205,7 +206,7 @@ def consume_email_token(raw_token: str, purpose: str) -> int | None:
 # --- Dati personali ----------------------------------------------------------
 
 def delete_user(user_id: int) -> bool:
-    """Elimina l'account e TUTTI i dati collegati (allenamenti, serie, schede, sessioni, token)."""
+    """Elimina l'account e TUTTI i dati collegati (allenamenti, serie, schede, alimentazione, sessioni, token)."""
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -219,6 +220,7 @@ def delete_user(user_id: int) -> bool:
         cursor.execute("DELETE FROM routines WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM body_weights WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM exercise_goals WHERE user_id = ?", (user_id,))
+        delete_nutrition(conn, user_id)
         cursor.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM email_tokens WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
@@ -282,6 +284,7 @@ def export_user_data(user_id: int) -> dict:
             {"date": r[0], "weight_kg": r[1]}
             for r in body_rows
         ],
+        "nutrition": export_nutrition(user_id),
     }
 
 
