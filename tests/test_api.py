@@ -648,3 +648,35 @@ def test_color_index_ignores_other_users(client):
     client.post("/api/routines", headers=a, json=routine)
     rid = client.post("/api/routines", headers=b, json=routine).json()["id"]
     assert client.post("/api/workout/start", headers=b, json={"routine_id": rid}).json()["workout"]["color_index"] == 0
+
+
+def test_nutrition_endpoints_and_isolation(client, logged):
+    values = {"kcal": 350, "protein": 7, "carbs": 78, "fat": 0.6}
+    assert client.get("/api/nutrition/library").status_code == 401
+    food = client.post("/api/nutrition/foods", headers=logged, json={"name": "Riso", "values": values}).json()
+    bad = client.post("/api/nutrition/foods", headers=logged, json={"name": "Pane", "values": {"kcal": 270}})
+    assert bad.status_code == 422 and "proteine" in bad.json()["detail"]
+    meal = client.post("/api/nutrition/meals", headers=logged,
+                       json={"name": "Riso in bianco", "items": [{"food_id": food["id"], "grams": 100}]}).json()
+    added = client.post("/api/nutrition/entries", headers=logged,
+                        json={"day": "2026-01-05", "slot": "lunch", "meal_id": meal["id"]}).json()
+    assert added["day"]["totals"]["kcal"] == 350
+    entry = added["id"]
+    changed = client.put(f"/api/nutrition/entries/{entry}", headers=logged, json={"grams": [200]}).json()
+    assert changed["totals"]["kcal"] == 700
+    assert client.put("/api/nutrition/day/2026-01-05", headers=logged, json={"complete": True}).json()["complete"] is True
+    assert client.get("/api/nutrition/day?day=ieri", headers=logged).status_code == 422
+    assert client.delete(f"/api/nutrition/foods/{food['id']}", headers=logged).status_code == 422       # usato nel pasto
+
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.get("/api/nutrition/library", headers=other).json() == {"foods": [], "meals": []}
+    assert client.get("/api/nutrition/day?day=2026-01-05", headers=other).json()["entries"] == []
+    body = {"name": "Mio", "values": values}
+    assert client.put(f"/api/nutrition/foods/{food['id']}", headers=other, json=body).status_code == 404
+    assert client.put(f"/api/nutrition/meals/{meal['id']}", headers=other, json={"name": "Mio", "items": [{"food_id": food["id"], "grams": 1}]}).status_code == 404
+    assert client.put(f"/api/nutrition/entries/{entry}", headers=other, json={"grams": [1]}).status_code == 404
+    for path in (f"foods/{food['id']}", f"meals/{meal['id']}", f"entries/{entry}"):
+        assert client.delete(f"/api/nutrition/{path}", headers=other).status_code == 404
+
+    for path in (f"entries/{entry}", f"meals/{meal['id']}", f"foods/{food['id']}"):
+        assert client.delete(f"/api/nutrition/{path}", headers=logged).status_code == 200

@@ -145,6 +145,68 @@ def init_db():
             );
         """)
 
+        # --- Alimentazione (src/nutrition.py). Valori per 100 g; NULL = non indicato ----
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS foods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                kcal REAL NOT NULL,
+                protein REAL NOT NULL,
+                carbs REAL NOT NULL,
+                fat REAL NOT NULL,
+                sugars REAL,
+                saturated REAL,
+                fiber REAL,
+                salt REAL,
+                iron REAL,
+                calcium REAL,
+                potassium REAL,
+                vitamin_c REAL,
+                usual_grams REAL,
+                last_used TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS meals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                last_used TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS meal_items (
+                meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+                food_id INTEGER NOT NULL REFERENCES foods(id),
+                grams REAL NOT NULL,
+                position INTEGER NOT NULL,
+                PRIMARY KEY (meal_id, position)
+            );
+        """)
+        # items: copia degli alimenti (nome, grammi, valori) com'erano quel giorno, in JSON
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS food_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                day TEXT NOT NULL,
+                slot TEXT NOT NULL,
+                name TEXT NOT NULL,
+                items TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS food_days (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                day TEXT NOT NULL,
+                complete INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, day)
+            );
+        """)
+
         # Migrazioni automatiche per database creati dalle versioni precedenti.
         # Le righe esistenti restano con user_id NULL (invisibili a tutti) finché non vengono
         # assegnate a un account con scripts/claim_legacy_data.py.
@@ -185,6 +247,10 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_tokens_user ON email_tokens(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_routines_user ON routines(user_id, position)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_exercises_routine ON routine_exercises(routine_id, position)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_foods_user ON foods(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_meals_user ON meals(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_meal_items_food ON meal_items(food_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_food_entries_user ON food_entries(user_id, day)")
 
 
 # ---------------------------------------------------------------------------
