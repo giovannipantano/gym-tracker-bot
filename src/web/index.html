@@ -182,7 +182,7 @@
     /* Icona «i»: si tocca su 44×44 senza allargare la riga */
     .info { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -13px -12px -13px -8px; vertical-align: middle; color: var(--muted); }
     #app main { overflow-x: clip; }
-    #main-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #main-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     #main-nav button { min-height: 49px; justify-content: center; }
     input[type="date"].field { -webkit-appearance: none; appearance: none; min-height: 46px; }
     .seg button { min-height: 36px; }
@@ -393,7 +393,8 @@
             <h2 id="home-hello" class="text-2xl font-bold tracking-tight text-fg min-w-0" style="overflow-wrap:anywhere; font-size:min(24px, 5.5vw); line-height:1.25"></h2>
             <button type="button" id="home-month" class="link" onclick="toggleMonth()">Mese</button>
           </div>
-          <div id="home-calendar" style="margin-top:12px"></div>
+          <div class="workout-views seg flex p-1 rounded-2xl text-xs" style="margin-top:8px"></div>
+          <div id="home-calendar" style="margin-top:16px"></div>
           <div id="no-routines-card" class="hidden card space-y-3">
             <p class="text-sm font-semibold text-fg-2">Non hai ancora una scheda</p>
             <button class="btn-secondary w-full" style="min-height:46px" onclick="switchTab('routines')">Vai alle schede</button>
@@ -619,15 +620,16 @@
       </section>
 
 
-      <!-- ==================== TAB 4: SCHEDE ==================== -->
+      <!-- ==================== WORKOUT, VISTA SCHEDE ==================== -->
       <section id="tab-routines" class="hidden">
         <div id="routines-main" class="space-y-4">
           <div class="page-head">
-            <h2 class="text-2xl font-bold tracking-tight text-fg">Schede</h2>
+            <h2 id="routines-hello" class="text-2xl font-bold tracking-tight text-fg min-w-0" style="overflow-wrap:anywhere; font-size:min(24px, 5.5vw); line-height:1.25"></h2>
             <button type="button" id="routines-order" class="hidden link" onclick="toggleRoutinesOrder()"></button>
           </div>
-          <p id="routines-hint" class="text-sm text-muted" style="margin-top:0"></p>
-          <div id="routines-list" class="space-y-2" style="margin-top:8px"></div>
+          <div class="workout-views seg flex p-1 rounded-2xl text-xs" style="margin-top:8px"></div>
+          <p id="routines-hint" class="text-sm text-muted"></p>
+          <div id="routines-list" class="space-y-2"></div>
           <div id="routines-off" class="hidden space-y-2"></div>
           <div>
             <button type="button" class="btn-primary" style="min-height:54px; font-size:16px" onclick="openRoutineEditor(true)">Nuova scheda</button>
@@ -730,10 +732,6 @@
       <button onclick="switchTab('stats')" id="nav-stats" class="flex flex-col items-center text-faint transition">
         <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" /></svg>
         <span class="text-[10px] font-semibold tracking-tight">Progressi</span>
-      </button>
-      <button onclick="switchTab('routines')" id="nav-routines" class="flex flex-col items-center text-faint transition">
-        <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" /></svg>
-        <span class="text-[10px] font-semibold tracking-tight">Schede</span>
       </button>
     </nav>
   </div>
@@ -915,6 +913,7 @@
           <datalist id="exercise-suggestions"></datalist>
           <button type="submit" class="btn-secondary shrink-0">Aggiungi</button>
         </form>
+        <button type="button" id="aw-open-routine" class="btn-secondary w-full flex justify-between items-center gap-2" onclick="openRoutineFromWorkout()"></button>
         <div>
           <label class="label" for="workout-notes">Note sull'allenamento</label>
           <textarea id="workout-notes" class="field" rows="3" maxlength="1000" placeholder="Sonno, dolori, sensazioni…" onblur="saveActiveNotes()"></textarea>
@@ -1535,7 +1534,7 @@
     function renderHomeHeader() {
       const hour = new Date().getHours();
       const hello = hour >= 5 && hour < 13 ? "Buongiorno" : hour >= 13 && hour < 18 ? "Buon pomeriggio" : "Buonasera";
-      $("home-hello").textContent = me && me.display_name ? `${hello}, ${me.display_name}` : hello;
+      $("home-hello").textContent = $("routines-hello").textContent = me && me.display_name ? `${hello}, ${me.display_name}` : hello;
       $("home-month").textContent = homeMonth ? "Chiudi" : "Mese";
     }
 
@@ -1878,6 +1877,7 @@
       document.body.classList.toggle("in-workout", !!activeData.active);
 
       if (!activeData.active) {
+        renderWorkoutViews(currentTab);
         stopTimer();
         noView.classList.remove("hidden");
         actView.classList.add("hidden");
@@ -2015,8 +2015,16 @@
           </button>`;
       }).join("");
     }
+    // Le schede si aprono anche durante l'allenamento: quella in corso, o l'elenco se è un allenamento libero
+    const openRoutineFromWorkout = guard(async () => {
+      const id = activeData.routine && activeData.routine.id;
+      closeModal("workout-list-modal");
+      await switchTab("routines");
+      if (currentTab === "routines" && routines.some(r => r.id === id)) openRoutine(id);
+    });
     function openWorkoutList() {
       renderWorkoutList();
+      $("aw-open-routine").innerHTML = `<span class="truncate">${activeData.routine ? `Apri la scheda ${esc(activeData.routine.name)}` : "Apri le schede"}</span><span class="text-brand" style="font-size:20px">›</span>`;
       openSheet("workout-list-modal");
     }
     function pickFromList(i) {
@@ -2880,7 +2888,7 @@
       $("routine-cards").innerHTML = cards.join("");
       $("routine-cards-free").innerHTML = data.free ? `
         <button type="button" onclick="openProgressRoutine(0)" class="card w-full text-left font-bold text-fg text-base" style="padding:14px 16px">Senza scheda</button>` : "";
-      $("routine-cards-note").textContent = data.routines.length ? "" : "Crea una scheda nella sezione Schede: qui vedrai i suoi progressi.";
+      $("routine-cards-note").textContent = data.routines.length ? "" : "Crea una scheda in Workout, vista Schede: qui vedrai i suoi progressi.";
       $("routine-cards-note").classList.toggle("hidden", data.routines.length > 0);
     }
 
@@ -3685,21 +3693,30 @@
     });
 
     // ============================ Navigazione ============================
+    // Workout ha due viste, «Oggi» e «Schede», che in alto restano uguali; con un allenamento in corso la prima è quello
+    function renderWorkoutViews(view) {
+      const html = segmentedHtml([{ value: "workout", label: activeData.active ? "In corso" : "Oggi" }, { value: "routines", label: "Schede" }], view, "switchTab");
+      document.querySelectorAll(".workout-views").forEach(el => { el.innerHTML = html; });
+    }
+
     async function switchTab(tab) {
+      const inWorkout = (t) => t === "workout" || t === "routines";
+      const sameTop = inWorkout(currentTab) && inWorkout(tab) && !activeData.active && $("routine-page").classList.contains("hidden");
       currentTab = tab;
-      ["workout", "history", "stats", "routines", "account"].forEach(t => {
-        $(`tab-${t}`).classList.add("hidden");
-        const navBtn = $(`nav-${t}`);
-        navBtn.classList.remove("text-brand");
-        navBtn.classList.add("text-faint");
+      ["workout", "history", "stats", "routines", "account"].forEach(t => $(`tab-${t}`).classList.add("hidden"));
+      ["workout", "history", "stats", "account"].forEach(t => {
+        const on = t === tab || (t === "workout" && tab === "routines");
+        $(`nav-${t}`).classList.toggle("text-brand", on);
+        $(`nav-${t}`).classList.toggle("text-faint", !on);
       });
 
-      $(`tab-${tab}`).classList.remove("hidden");
-      const activeNavBtn = $(`nav-${tab}`);
-      activeNavBtn.classList.remove("text-faint");
-      activeNavBtn.classList.add("text-brand");
+      const section = $(`tab-${tab}`);
+      section.classList.remove("hidden");
+      if (inWorkout(tab)) { renderHomeHeader(); renderWorkoutViews(tab); }
       window.scrollTo(0, 0);
-      playIn($(`tab-${tab}`), "in-fade");
+      // Tra Oggi e Schede saluto e selettore restano fermi: cambia solo quello che c'è sotto
+      if (sameTop) for (let el = section.querySelector(".workout-views").nextElementSibling; el; el = el.nextElementSibling) playIn(el, "in-fade");
+      else playIn(section, "in-fade");
       if (tab !== "workout") setDayColor(null);
 
       if (tab === "workout") await guard(openWorkoutTab)();
