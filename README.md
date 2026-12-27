@@ -148,6 +148,9 @@ python -m pytest
 - **Alimenti semplici** (riso, pollo, zucchine…): Banca dati svizzera dei valori nutritivi, Ufficio federale della sicurezza alimentare
   e di veterinaria (USAV), V 7.1. Uso libero citando la fonte. È nel file `src/data/swiss_foods.json`; per una versione nuova scarica
   l'Excel da https://naehrwertdaten.ch/it/downloads/ e lancia `python scripts/import_swiss_foods.py <file.xlsx>` (serve `pip install openpyxl`).
+- **Alimenti che lì mancano** (farina di riso, bulgur, yogurt greco…) e **pesi per pezzo** (banana media, cucchiaio d'olio…): USDA FoodData
+  Central, SR Legacy, aprile 2018, di pubblico dominio. Sono scelti e tradotti in `scripts/import_usda_foods.py`, che crea
+  `src/data/usda_foods.json` e `src/data/food_extras.json`. Per aggiungere un alimento o un peso si modifica quello script e si rilancia.
 - **Prodotti confezionati**: [Open Food Facts](https://world.openfoodfacts.org), licenza ODbL, letti dal server con il codice a barre e
   conservati nella tabella `barcode_products`. La licenza chiede di non mescolarli con altre banche dati: tienili separati.
 - **Lettore dei codici** per i telefoni che non ne hanno uno (iPhone): `zxing-wasm` 3.1.9, licenza MIT, in `src/web/vendor/zxing/`.

@@ -237,6 +237,11 @@
     .fd-camera video { width: 100%; height: 100%; object-fit: cover; }
     .fd-camera::after { content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 130px; transform: translateY(-50%); border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
     .fd-camera p { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1; text-align: center; color: #fff; font-size: 15px; font-weight: 600; }
+    .fd-pieces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .fd-piece { min-height: 46px; padding: 4px 14px; border-radius: 16px; background: var(--surface-2); color: var(--fg); font-size: 14px; font-weight: 600; line-height: 1.2; touch-action: manipulation; }
+    .fd-piece span { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+    .fd-piece[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+    .fd-piece[aria-pressed="true"] span { color: inherit; opacity: .75; }
     .fd-icon { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 
     /* Finestre che salgono dal basso */
@@ -1036,6 +1041,7 @@
       <form class="space-y-4" onsubmit="event.preventDefault(); saveGrams();">
         <h3 id="fg-title" class="text-lg font-bold"></h3>
         <div id="fg-rows"></div>
+        <div id="fg-pieces" class="hidden space-y-3"></div>
         <div id="fg-total" class="space-y-3"></div>
         <div class="flex gap-2">
           <button type="button" class="btn-secondary flex-1" onclick="closeModal('food-grams-modal')">Annulla</button>
@@ -3704,7 +3710,7 @@
       goalData = macroDraft = null; maintOpen = false;
       $("food-steps").value = "";
       ["food-steps-box", "acc-profile"].forEach(id => $(id).classList.add("hidden"));
-      ["food-goal", "food-setup", "food-find", "food-scan", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
+      ["fg-pieces", "food-goal", "food-setup", "food-find", "food-scan", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
       $("food-card").innerHTML = skeleton(230);
       $("food-done").classList.add("hidden");
     }
@@ -4160,14 +4166,46 @@
 
     function openFoodGrams(id) {
       const f = foodById(id);
-      gramsSheet = { kind: foodPicking ? "pick" : "add", title: f.name, items: [{ food_id: id, name: f.name, values: f.values, grams: f.usual_grams || 100 }] };
+      // Senza un'abitudine si parte da un pezzo medio (il secondo di tre); se non ci sono pezzi, da 100 g
+      const portions = f.portions || [], usual = portions[portions.length > 2 ? 1 : 0];   // || []: copia sul telefono di una versione precedente
+      gramsSheet = { kind: foodPicking ? "pick" : "add", title: f.name, portions, items: [{ food_id: id, name: f.name, values: f.values, grams: f.usual_grams || (usual ? usual.grams : 100) }] };
+      findPiece();
       openGramsSheet();
     }
     function openEntry(id) {
       const e = foodData.entries.find(x => x.id === id);
-      gramsSheet = { kind: "entry", id, title: e.name, all: e.items, items: e.items.map((x, index) => ({ ...x, index })) };
+      const food = e.items.length === 1 ? library.foods.find(f => f.name === e.items[0].name) : null;
+      gramsSheet = { kind: "entry", id, title: e.name, portions: food && food.portions || [], all: e.items, items: e.items.map((x, index) => ({ ...x, index })) };
+      findPiece();
       openGramsSheet();
     }
+    // Riconosce i grammi come pezzi interi: 236 g di banana = 2 medie. Vince il numero di pezzi più piccolo
+    const round1 = (n) => Math.round(n * 10) / 10;
+    function findPiece() {
+      const s = gramsSheet, grams = gramsOf(s.items[0]);
+      s.piece = null; s.count = 1;
+      for (let n = 1; n <= 20 && s.piece === null; n++) {
+        const i = s.portions.findIndex(p => round1(p.grams * n) === round1(grams));
+        if (i >= 0) { s.piece = i; s.count = n; }
+      }
+    }
+    function renderPieces() {
+      const s = gramsSheet, show = s.items.length === 1 && s.portions.length > 0, p = s.piece === null ? null : s.portions[s.piece];
+      $("fg-pieces").classList.toggle("hidden", !show);
+      $("fg-pieces").innerHTML = !show ? "" : `<div class="fd-pieces">${s.portions.map((x, i) => `<button type="button" class="fd-piece" onclick="setPiece(${i})" aria-pressed="${i === s.piece}">${esc(x.name)}<span>${fmtNum(x.grams)} g</span></button>`).join("")}</div>
+        <div class="flex items-center justify-center gap-4" style="${p ? "" : "visibility:hidden"}">
+          <button type="button" class="fd-step num" style="width:52px; height:46px; border-radius:16px" onclick="stepPiece(-1)" ${s.count <= 1 ? "disabled" : ""} aria-label="Uno in meno">−</button>
+          <span class="num font-bold text-center" style="font-size:26px; min-width:56px" role="status">× ${s.count}</span>
+          <button type="button" class="fd-step num" style="width:52px; height:46px; border-radius:16px" onclick="stepPiece(1)" ${s.count >= 20 ? "disabled" : ""} aria-label="Uno in più">+</button></div>`;
+    }
+    function applyPiece() {
+      const s = gramsSheet;
+      s.items[0].grams = round1(s.portions[s.piece].grams * s.count);
+      renderGrams();
+    }
+    function setPiece(i) { if (gramsSheet.piece !== i) gramsSheet.count = 1; gramsSheet.piece = i; applyPiece(); }
+    function stepPiece(by) { gramsSheet.count = Math.max(1, Math.min(20, gramsSheet.count + by)); applyPiece(); }
+
     function openGramsSheet() {
       $("fg-title").textContent = gramsSheet.title;
       $("fg-save").textContent = gramsSheet.kind === "entry" ? "Salva" : "Aggiungi";
@@ -4180,14 +4218,16 @@
       $("fg-rows").innerHTML = items.length === 1
         ? `<label class="fd-grams" style="width:170px; margin:0 auto; border-radius:20px; padding:0 18px 0 0; font-size:20px"><input class="num" style="min-height:84px; font-size:50px" type="text" inputmode="decimal" maxlength="6" value="${esc(inputNum(items[0].grams))}" oninput="setSheetGrams(0, this.value)" onfocus="this.select()" aria-label="Grammi" />g</label>`
         : items.map((item, i) => gramsRowHtml(item, i, "setSheetGrams")).join("");
+      renderPieces();
       renderGramsTotal();
     }
     function renderGramsTotal() { const t = sumFood(gramsSheet.items); $("fg-total").innerHTML = kcalHtml(t) + macrosHtml(t); }
     function updateRowKcal(root, item, i) { const el = $(root).querySelector(`[data-kcal="${i}"]`); if (el) el.textContent = `${fmtNum(Math.round(sumFood([item]).kcal))} kcal`; }
     function setSheetGrams(i, text) {
       const { items } = gramsSheet;
-      if (text === null) { items.splice(i, 1); renderGrams(); return; }
+      if (text === null) { items.splice(i, 1); if (items.length === 1) { gramsSheet.portions = []; } renderGrams(); return; }
       items[i].grams = text;
+      if (items.length === 1) { findPiece(); renderPieces(); }
       updateRowKcal("fg-rows", items[i], i);
       renderGramsTotal();
     }
@@ -4310,7 +4350,7 @@
         </div>
         <input id="ff-search" class="field" type="search" autocomplete="off" maxlength="80" placeholder="Cerca: riso, pollo, zucchine…" aria-label="Cerca un alimento semplice" value="${esc(findQuery)}" oninput="typeFind(this.value)" />
         <div id="ff-list"></div>
-        <p class="text-muted" style="font-size:12px">Alimenti semplici: ${FOOD_SOURCES.swiss}. Prodotti confezionati: Open Food Facts, licenza ODbL.</p>`;
+        <p class="text-muted" style="font-size:12px">Alimenti semplici: ${FOOD_SOURCES.swiss} e ${FOOD_SOURCES.usda}. Prodotti confezionati: Open Food Facts, licenza ODbL.</p>`;
       showFoodPage("find", "in-next");
       if (findQuery) runFind(); else { renderFind(); $("ff-search").focus(); }
     }
@@ -4338,7 +4378,7 @@
     function pickFound(i) {
       const x = findResults[i], own = library.foods.find(f => f.source === x.source);
       if (own) return backToList(own.id);
-      openFood(null, { name: x.name, values: x.values, source: x.source, back: "find" });
+      openFood(null, { name: x.name, values: x.values, portions: x.portions, source: x.source, back: "find" });
     }
     // Un alimento che l'utente ha già: si torna all'elenco e si chiedono subito i grammi
     function backToList(id) {
@@ -4459,12 +4499,12 @@
 
     const foodState = () => JSON.stringify([...$("food-edit").querySelectorAll("input")].map(i => i.value));
     // found: valori già trovati (banca dati o codice a barre) da controllare prima di salvare
-    const FOOD_SOURCES = { swiss: "Banca dati svizzera dei valori nutritivi (USAV)", off: "Open Food Facts" };
+    const FOOD_SOURCES = { swiss: "Banca dati svizzera dei valori nutritivi (USAV)", usda: "USDA FoodData Central (Stati Uniti)", off: "Open Food Facts" };
     const sourceName = (x) => x && x.source ? FOOD_SOURCES[x.source.split(":")[0]] : "";
     function openFood(id, found = null) {
       const saved = id === null ? null : foodById(id), food = saved || found, from = foodPicking ? "meal" : "main";
       closeModal("food-add-modal");
-      foodDraft = { id, from, back: found ? found.back : id === null ? "find" : from, source: found && found.source || null, barcode: found && found.barcode || null };
+      foodDraft = { id, from, back: found ? found.back : id === null ? "find" : from, source: found && found.source || null, barcode: found && found.barcode || null, portions: (food && food.portions || []).map(p => ({ ...p })) };
       const origin = [sourceName(food), food && food.barcode ? `codice ${food.barcode}` : ""].filter(Boolean).join(", ");
       const field = ([key, label, unit]) => `<label class="fd-value ${label.startsWith("di cui") ? "text-muted" : "text-fg"}"><span ${label.startsWith("di cui") ? 'style="padding-left:14px"' : ""}>${label}</span>
         <input id="fv-${key}" class="num" type="text" inputmode="decimal" maxlength="8" autocomplete="off" value="${esc(food && food.values ? inputNum(food.values[key]) : "")}" placeholder="–" oninput="checkFood()" />
@@ -4481,12 +4521,29 @@
           ${FOOD_FIELDS.filter(([key]) => !MINERALS.includes(key)).map(field).join("")}
           <details class="border-t border-soft" ${minerals ? "open" : ""}><summary class="text-fg" style="cursor:pointer; font-size:15px; padding:13px 0">Vitamine e minerali</summary>${FOOD_FIELDS.filter(([key]) => MINERALS.includes(key)).map(field).join("")}</details>
         </div>
+        <div class="tile" style="border-radius:28px; padding:12px 16px 6px">
+          <div class="font-semibold text-muted" style="font-size:13px">Pesi pronti</div>
+          <div id="fe-portions"></div>
+          <button type="button" class="w-full text-left font-semibold text-fg" style="min-height:48px; font-size:15px" onclick="addPortion()">+ Aggiungi, es. vasetto 170 g</button>
+        </div>
         <p id="fe-warn" class="hidden text-sm font-semibold text-warn" role="alert">Le calorie non tornano con proteine, carboidrati e grassi. Ricontrolla.</p>
         <button type="button" class="btn-primary" style="min-height:54px" onclick="saveFood()">Salva alimento</button>
         ${saved ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteFood()">Elimina alimento</button>` : ""}`;
+      renderPortions();
       foodDraft.start = foodState();
       checkFood();
       showFoodPage("edit", "in-next");
+    }
+    function renderPortions() {
+      $("fe-portions").innerHTML = foodDraft.portions.map((p, i) => `<div class="fd-row"><input class="font-semibold" style="width:100%; min-width:0; min-height:44px; background:transparent; border:0; outline:none; font-size:16px; color:var(--fg)" maxlength="30" autocomplete="off" placeholder="Nome" aria-label="Nome del peso pronto" value="${esc(p.name)}" oninput="foodDraft.portions[${i}].name = this.value" />
+        <label class="fd-grams"><input class="num" type="text" inputmode="decimal" maxlength="6" aria-label="Grammi" value="${esc(inputNum(p.grams))}" oninput="foodDraft.portions[${i}].grams = this.value" onfocus="this.select()" />g</label>
+        <button type="button" class="fd-icon" style="width:36px; font-size:20px" onclick="foodDraft.portions.splice(${i}, 1); renderPortions()" aria-label="Togli ${esc(p.name || "peso")}">✕</button></div>`).join("");
+    }
+    function addPortion() {
+      if (foodDraft.portions.length >= 8) return toast("Bastano otto pesi per alimento.");
+      foodDraft.portions.push({ name: "", grams: "" });
+      renderPortions();
+      $("fe-portions").lastElementChild.querySelector("input").focus();
     }
     // Avvisa se le calorie sono lontane da quelle calcolate (4 per grammo di proteine e carboidrati, 9 di grassi, 2 di fibre). Non blocca: l'alcol, per esempio, fa eccezione.
     function checkFood() {
@@ -4506,10 +4563,12 @@
         if (Number.isNaN(values[key])) return toast(`${label}: scrivi un numero.`);
         if (values[key] === null && NEEDED.includes(key)) return toast(`${label}: scrivi il valore, 0 se non ce ne sono.`);
       }
+      const portions = foodDraft.portions.filter(p => p.name.trim() || gramsOf(p)).map(p => ({ name: p.name.trim(), grams: gramsOf(p) }));
+      if (portions.some(p => !p.name || !p.grams)) return toast("Pesi pronti: scrivi sia il nome sia i grammi.");
       if (foodBusy) return;
       foodBusy = true;
       try {
-        const saved = await api(id === null ? "/api/nutrition/foods" : `/api/nutrition/foods/${id}`, { method: id === null ? "POST" : "PUT", body: JSON.stringify(id === null ? { name, values, source, barcode } : { name, values }) });
+        const saved = await api(id === null ? "/api/nutrition/foods" : `/api/nutrition/foods/${id}`, { method: id === null ? "POST" : "PUT", body: JSON.stringify(id === null ? { name, values, portions, source, barcode } : { name, values, portions }) });
         library.foods = id === null ? [saved, ...library.foods] : library.foods.map(f => f.id === id ? saved : f);
         if (from === "meal") {   // il pasto in modifica usa subito i valori corretti
           mealDraft.items.forEach(i => { if (i.food_id === saved.id) Object.assign(i, { name: saved.name, values: saved.values }); });

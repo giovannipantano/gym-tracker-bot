@@ -124,6 +124,32 @@ def test_bad_day_or_slot(pantry):
         n.add_entry(uid, MONDAY, "lunch")
 
 
+def test_portions_come_from_the_source_until_changed(make_user):
+    uid = make_user()
+    food = n.save_food(uid, "Banana", CHICKEN, source="swiss:381")
+    assert [p["name"] for p in food["portions"]] == ["Piccola", "Media", "Grande"]
+    n.save_food(uid, "Banana", CHICKEN, food["id"])                                      # portions=None: non cambiano
+    n.save_food(uid, "Banana", CHICKEN, food["id"], portions=food["portions"])           # uguali: restano quelle della banca dati
+    from src.database import get_connection
+    with get_connection() as conn:
+        assert conn.execute("SELECT portions FROM foods").fetchone()[0] is None
+    changed = n.save_food(uid, "Banana", CHICKEN, food["id"], portions=[{"name": "  La mia ", "grams": 130.04}])
+    assert changed["portions"] == n.list_foods(uid)[0]["portions"] == [{"name": "La mia", "grams": 130}]
+    assert n.save_food(uid, "Banana", CHICKEN, food["id"], portions=[])["portions"] == []        # tolte apposta: non tornano
+    assert n.save_food(uid, "Pane", CHICKEN)["portions"] == []
+
+
+@pytest.mark.parametrize("portions", [
+    [{"name": "", "grams": 10}], [{"name": "x" * 31, "grams": 10}], [{"name": "Fetta", "grams": 0}],
+    [{"name": "Fetta", "grams": 10}, {"name": "fetta", "grams": 20}], [{"name": str(i), "grams": 1} for i in range(9)],
+])
+def test_wrong_portions(make_user, portions):
+    uid = make_user()
+    with pytest.raises(n.NutritionError):
+        n.save_food(uid, "Pane", CHICKEN, portions=portions)
+    assert n.list_foods(uid) == []
+
+
 def test_users_are_isolated(pantry, make_user):
     uid, rice, _, meal = pantry
     entry = n.add_entry(uid, MONDAY, "lunch", meal_id=meal["id"])

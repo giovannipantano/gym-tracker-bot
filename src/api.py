@@ -268,12 +268,21 @@ class BodyWeightReq(BaseModel):
     date: str | None = Field(default=None, max_length=10)   # AAAA-MM-GG; vuoto = oggi
 
 
+class PortionReq(BaseModel):
+    name: str = Field(max_length=100)
+    grams: float = Field(allow_inf_nan=False)
+
+
 class FoodReq(BaseModel):
     """Valori per 100 g. I controlli di senso, con i messaggi, sono in src/nutrition.py."""
     name: str = Field(max_length=200)
     values: dict[str, float | None] = Field(max_length=40)
     source: str | None = Field(default=None, max_length=20)
     barcode: str | None = Field(default=None, max_length=14)
+    portions: list[PortionReq] | None = Field(default=None, max_length=50)
+
+    def portion_dicts(self) -> list[dict] | None:
+        return None if self.portions is None else [p.model_dump() for p in self.portions]
 
 
 class MealItemReq(BaseModel):
@@ -956,12 +965,12 @@ def api_barcode(code: str, user: dict = Depends(get_current_user)):
 
 @app.post("/api/nutrition/foods")
 def api_create_food(req: FoodReq, user: dict = Depends(get_current_user)):
-    return _nutrition(food_store.save_food, user["id"], req.name, req.values, None, req.source, req.barcode)
+    return _nutrition(food_store.save_food, user["id"], req.name, req.values, None, req.source, req.barcode, req.portion_dicts())
 
 
 @app.put("/api/nutrition/foods/{food_id}")
 def api_update_food(food_id: int, req: FoodReq, user: dict = Depends(get_current_user)):
-    return _nutrition(food_store.save_food, user["id"], req.name, req.values, food_id)
+    return _nutrition(food_store.save_food, user["id"], req.name, req.values, food_id, None, None, req.portion_dicts())
 
 
 @app.delete("/api/nutrition/foods/{food_id}")

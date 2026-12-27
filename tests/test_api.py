@@ -722,3 +722,6 @@ def test_food_search_and_barcode_endpoints(client, logged, monkeypatch):
     food = client.post("/api/nutrition/foods", headers=logged,
                        json={"name": "Riso", "values": values, "source": "off", "barcode": "96385074"}).json()
     assert client.get("/api/nutrition/barcode/96385074", headers=logged).json()["food_id"] == food["id"]
+    edited = client.put(f"/api/nutrition/foods/{food['id']}", headers=logged,
+                        json={"name": "Riso", "values": values, "portions": [{"name": "Tazza", "grams": 90}]}).json()
+    assert edited["portions"] == [{"name": "Tazza", "grams": 90}] and edited["barcode"] == "96385074"
