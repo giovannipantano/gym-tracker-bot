@@ -200,7 +200,10 @@
 
     /* Alimentazione */
     .fd-total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
-    .fd-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    @media (max-width: 360px) { .fd-total { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; } }
+    .fd-track { height: 8px; border-radius: 4px; background: var(--seg-bg); overflow: hidden; }
+    .fd-track > div { height: 100%; border-radius: 4px; background: var(--fg); }
+    .fd-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
     .fd-week button { display: block; width: 100%; min-width: 0; touch-action: manipulation; }
     .fd-bar { height: 58px; display: flex; align-items: flex-end; }
     .fd-bar span { width: 100%; border-radius: 7px; box-sizing: border-box; }
@@ -217,6 +220,18 @@
     .fd-list { height: 44vh; overflow-y: auto; overscroll-behavior: contain; }
     .fd-item { display: flex; align-items: center; border-top: 1px solid var(--soft); }
     .fd-item > button:first-child { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; text-align: left; }
+    .fd-goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--fg); opacity: .6; pointer-events: none; }
+    .fd-field { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 8px; font-size: 15px; }
+    .fd-step { width: 60px; height: 54px; flex: none; border-radius: 20px; background: var(--surface-2); color: var(--fg); font-size: 22px; font-weight: 700; touch-action: manipulation; }
+    .fd-step:disabled { opacity: .35; }
+    .fd-macro { display: grid; grid-template-columns: minmax(0, 1fr) 46px 84px 46px; gap: 6px; align-items: center; min-height: 74px; border-bottom: 1px solid var(--soft); }
+    @media (max-width: 360px) { #food-goal .fd-step { width: 52px; } }
+    .fd-macro .fd-step { width: 46px; height: 50px; border-radius: 16px; }
+    .fd-macro .fd-grams { border-radius: 16px; }
+    .fd-macro .fd-grams input { min-height: 50px; font-size: 24px; }
+    .fd-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+    .fd-choice { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 74px; padding: 0 16px; border-radius: 20px; background: var(--surface-2); text-align: left; border: 2px solid transparent; }
+    .fd-choice[aria-pressed="true"] { border-color: var(--fg); }
     .fd-icon { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 
     /* Finestre che salgono dal basso */
@@ -678,8 +693,14 @@
           </div>
           <div id="food-card" class="card" style="margin-top:8px"></div>
           <div id="food-slots" class="space-y-2"></div>
-          <button type="button" id="food-done" class="hidden w-full font-semibold" style="min-height:50px; border-radius:16px; font-size:15px" onclick="toggleFoodDone()"></button>
+          <div class="flex gap-2">
+            <label id="food-steps-box" class="hidden tile flex-1 flex items-center justify-between font-semibold" style="border-radius:16px; min-height:50px; padding:0 14px; font-size:15px">Passi
+              <input id="food-steps" class="num ph-faint" type="text" inputmode="numeric" maxlength="7" autocomplete="off" aria-label="Passi del giorno" onfocus="this.select()" onchange="saveSteps(this.value)" style="width:78px; min-height:44px; background:transparent; border:0; outline:none; text-align:right; font-size:20px; font-weight:700; color:var(--fg)" /></label>
+            <button type="button" id="food-done" class="hidden flex-1 font-semibold" style="min-height:50px; border-radius:16px; font-size:min(15px, 4.1vw)" onclick="toggleFoodDone()"></button>
+          </div>
         </div>
+        <div id="food-goal" class="hidden space-y-4"></div>
+        <div id="food-setup" class="hidden space-y-4"></div>
         <div id="food-meal" class="hidden space-y-4"></div>
         <div id="food-edit" class="hidden space-y-4"></div>
       </section>
@@ -695,6 +716,8 @@
             <button type="submit" class="btn-secondary shrink-0">Salva</button>
           </div>
         </form>
+
+        <div id="acc-profile" class="hidden card space-y-3"></div>
 
         <div class="card space-y-1">
           <span class="label">Email</span>
@@ -1013,6 +1036,41 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE: SCEGLI O CAMBIA OBIETTIVO ==================== -->
+  <div id="goal-pick-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="gp-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
+        <div class="flex justify-between items-center"><h3 id="gp-title" class="text-lg font-bold"></h3>
+          <button type="button" class="link" style="min-height:44px; font-size:15px" onclick="closeModal('goal-pick-modal')">Chiudi</button></div>
+        <div id="gp-choices" class="space-y-2"></div>
+        <label id="gp-target-row" class="flex justify-between items-center gap-3" style="font-size:15px">Peso da raggiungere
+          <span class="flex items-center gap-2 text-muted"><input id="gp-target" class="field num text-center font-bold" style="width:96px; font-size:22px; padding:8px" type="text" inputmode="decimal" maxlength="5" autocomplete="off" onfocus="this.select()" />kg</span></label>
+        <p id="gp-note" class="text-sm text-muted"></p>
+        <button type="button" id="gp-start" class="btn-primary" onclick="startGoal()"></button>
+        <button type="button" id="gp-end" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="endGoal()">Togli l'obiettivo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: MACRONUTRIENTI ==================== -->
+  <div id="macro-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="mm-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <form class="space-y-3" onsubmit="event.preventDefault(); saveMacros();">
+        <h3 id="mm-title" class="text-lg font-bold"></h3>
+        <div id="mm-share" class="flex" style="gap:3px; height:12px" aria-hidden="true"></div>
+        <div id="mm-rows"></div>
+        <p id="mm-warn" class="hidden text-sm font-semibold text-warn" role="alert"></p>
+        <div class="flex gap-2">
+          <button type="button" class="btn-secondary flex-1" onclick="closeModal('macro-modal')">Annulla</button>
+          <button type="submit" id="mm-save" class="btn-primary" style="flex: 1">Salva</button>
+        </div>
+        <button type="button" class="link w-full" style="min-height:44px; font-size:15px" onclick="useRecommended()">Usa i valori consigliati</button>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== MODALE: ESPORTA DATI ==================== -->
   <div id="export-modal" class="hidden sheet" role="dialog" aria-modal="true">
     <div class="sheet-box">
@@ -1150,7 +1208,7 @@
 
     // ============================ Finestre dal basso ============================
     // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
-    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "workout-list-modal", "export-modal", "message-modal"];
+    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "goal-pick-modal", "workout-list-modal", "export-modal", "message-modal"];
     const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
       .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
     const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
@@ -1263,7 +1321,7 @@
     // Le ultime risposte restano in localStorage: aprendo l'app si vedono subito, poi arrivano quelle nuove.
     // Ogni modifica le azzera (tranne profilo e allenamento in corso) e uscendo dall'account si cancellano tutte.
     const CACHED = ["/api/auth/me", "/api/home", "/api/workout/active", "/api/routines", "/api/history",
-      "/api/analytics/compare", "/api/progress/routines", "/api/progress/personal", "/api/body-weight", "/api/nutrition/day", "/api/nutrition/library"];
+      "/api/analytics/compare", "/api/progress/routines", "/api/progress/personal", "/api/body-weight", "/api/nutrition/day", "/api/nutrition/library", "/api/nutrition/goal"];
     const CACHE_PREFIX = "gym_cache:";
     function cacheEntry(path) {
       try { return JSON.parse(localStorage.getItem(CACHE_PREFIX + path)); } catch (e) { return null; }
@@ -3624,11 +3682,18 @@
     let foodDraft = null;        // { id, from: "main" | "meal", start }
     let gramsSheet = null;       // { kind: "add" | "pick" | "entry", title, items, id }
     let foodBusy = false;
+    let goalData = null;         // { profile, weight, estimate, goal, previous }
+    let goalChoice = "cut";      // scelta nella finestra dell'obiettivo
+    let maintOpen = false;       // dettaglio del mantenimento aperto
+    let macroDraft = null;       // { protein, fat } come testo
 
     function resetFood() {
       foodDay = foodData = library = foodSlot = mealDraft = foodDraft = gramsSheet = null;
       openSlots = new Set(); foodAddTab = "meals"; foodPicking = false; foodBusy = false;
-      ["food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
+      goalData = macroDraft = null; maintOpen = false;
+      $("food-steps").value = "";
+      ["food-steps-box", "acc-profile"].forEach(id => $(id).classList.add("hidden"));
+      ["food-goal", "food-setup", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
       $("food-card").innerHTML = skeleton(230);
       $("food-done").classList.add("hidden");
     }
@@ -3666,8 +3731,9 @@
       const day = foodDay;
       renderFoodDay();
       if (!foodData || foodData.day !== day) { $("food-card").innerHTML = skeleton(230); $("food-slots").innerHTML = ""; $("food-done").classList.add("hidden"); }
-      await showFresh([dayPath(day), "/api/nutrition/library"], (data, lib) => {
+      await showFresh([dayPath(day), "/api/nutrition/library", "/api/nutrition/goal"], (data, lib, goal) => {
         library = lib;
+        goalData = goal;
         if (day !== foodDay) return;   // intanto si è passati a un altro giorno
         foodData = data;
         renderFood();
@@ -3695,6 +3761,7 @@
     function keepFood(data) {
       if (data) { cacheSet(dayPath(data.day), data); if (data.day === foodDay) foodData = data; }
       cacheSet("/api/nutrition/library", library);
+      if (goalData) cacheSet("/api/nutrition/goal", goalData);
       if (foodData) renderFood();
     }
 
@@ -3702,14 +3769,19 @@
       renderFoodDay();
       const entries = shownEntries(), items = entries.flatMap(e => e.items), t = sumFood(items), today = todayLocal();
       const week = foodData.week.map(w => w.day === foodDay ? { ...w, kcal: t.kcal, complete: foodData.complete } : w);
-      const max = Math.max(1, ...week.map(w => w.kcal)), trained = homeData ? workoutsByDay() : {};
+      const goal = foodData.goal, max = Math.max(1, goal ? goal.kcal : 0, ...week.map(w => w.kcal)), trained = homeData ? workoutsByDay() : {};
       const open = (w) => w.day < today && w.kcal > 0 && !w.complete;
       const detailsOpen = $("food-more") && $("food-more").open;
+      const bar = (n, of, height) => `<div class="fd-track" style="height:${height}px; margin-top:6px"><div style="width:${Math.min(100, Math.round(n / Math.max(1, of) * 100))}%"></div></div>`;
+      const left = goal ? goal.kcal - Math.round(t.kcal) : 0;
       $("food-card").innerHTML = `
+        ${goal ? `<button type="button" onclick="openFoodGoal()" class="w-full flex justify-between items-center font-bold text-fg" style="min-height:44px; margin:-8px 0 6px"><span>${GOAL_NAMES[goal.kind]}</span><span class="text-muted font-semibold">${goal.delta ? `${signed(goal.delta)} kcal ` : ""}›</span></button>`
+          : !goalData.goal ? `<button type="button" onclick="openFoodGoal()" class="w-full flex justify-between items-center font-semibold text-fg" style="min-height:44px; margin:-8px 0 6px; font-size:15px"><span>Imposta un obiettivo</span><span class="text-muted">›</span></button>` : ""}
         <div class="fd-total">
-          <div><div class="text-muted" style="font-size:13px">Calorie</div><div class="num font-bold" style="font-size:min(58px, 16vw); line-height:1">${fmtNum(Math.round(t.kcal))}</div></div>
-          <div class="space-y-2">${[["Proteine", t.protein], ["Carboidrati", t.carbs], ["Grassi", t.fat]].map(([label, g]) =>
-            `<div class="flex justify-between items-center gap-2"><span class="text-muted" style="font-size:13px">${label}</span><span class="num font-bold" style="font-size:20px; line-height:1.1">${fmtNum(Math.round(g))} g</span></div>`).join("")}</div>
+          <div><div class="text-muted" style="font-size:13px">Calorie</div><div class="num font-bold" style="font-size:min(58px, 15vw); line-height:1">${fmtNum(Math.round(t.kcal))}</div>
+            ${goal ? `<div class="num font-semibold text-muted" style="font-size:19px; line-height:1.2">di ${fmtNum(goal.kcal)}</div>${bar(t.kcal, goal.kcal, 8)}<div class="font-semibold" style="font-size:14px; margin-top:6px">${left >= 0 ? `restano ${fmtNum(left)}` : `${fmtNum(-left)} in più`}</div>` : ""}</div>
+          <div class="${goal ? "space-y-3" : "space-y-2"}">${[["Proteine", "protein"], ["Carboidrati", "carbs"], ["Grassi", "fat"]].map(([label, key]) =>
+            `<div><div class="flex justify-between items-center gap-1"><span class="text-muted" style="font-size:min(13px, 3.6vw)">${label}</span><span class="num font-bold" style="font-size:20px; line-height:1.1; white-space:nowrap">${fmtNum(Math.round(t[key]))}${goal ? `<span class="text-muted font-semibold" style="font-size:15px"> / ${fmtNum(goal[key])} g</span>` : " g"}</span></div>${goal ? bar(t[key], goal[key], 6) : ""}</div>`).join("")}</div>
         </div>
         <div class="fd-week" style="margin-top:16px">${week.map((w, i) => {
           const work = (trained[w.day] || [])[0], here = w.day === foodDay, color = here ? "var(--fg)" : work ? routineColor(work.routine_id) : "var(--seg-on)";
@@ -3717,7 +3789,7 @@
           return `<button type="button" onclick="setFoodDay('${w.day}')" ${w.day > today ? "disabled" : ""} aria-label="${WEEKDAYS[i]} ${Number(w.day.slice(8))}: ${fmtNum(Math.round(w.kcal))} calorie${open(w) ? ", da completare" : ""}" ${here ? 'aria-current="date"' : ""}>
             <span class="fd-bar"><span style="height:${w.kcal ? Math.max(6, Math.round(w.kcal / max * 58)) : 3}px; ${shape}"></span></span>
             <span class="block ${here ? "text-fg font-bold" : "text-muted font-semibold"}" style="font-size:12px; margin-top:4px">${WEEKDAYS[i]}</span></button>`;
-        }).join("")}</div>
+        }).join("")}${goal ? `<div class="fd-goal-line" aria-hidden="true" style="top:${Math.round(58 - goal.kcal / max * 58)}px"></div>` : ""}</div>
         ${week.some(open) ? `<p class="text-muted" style="font-size:12px; margin-top:8px">Tratteggiati: giorni non segnati come completi.</p>` : ""}
         ${items.length ? `<details id="food-more" ${detailsOpen ? "open" : ""} style="margin-top:8px"><summary class="font-semibold text-fg" style="cursor:pointer; font-size:15px; padding:10px 0">Altri valori</summary>${microHtml(items)}</details>` : ""}`;
 
@@ -3738,6 +3810,10 @@
         </div>`;
       }).join("");
 
+      const steps = $("food-steps");
+      $("food-steps-box").classList.toggle("hidden", !goalData.profile);
+      if (document.activeElement !== steps) steps.value = foodData.steps === null || foodData.steps === undefined ? "" : fmtNum(foodData.steps);
+      steps.placeholder = goalData.profile ? fmtNum(goalData.profile.steps) : "";
       $("food-done").classList.toggle("hidden", !entries.length && !foodData.complete);
       $("food-done").textContent = foodData.complete ? "✓ Giornata completa" : "Giornata completa";
       $("food-done").setAttribute("aria-pressed", String(foodData.complete));
@@ -3750,6 +3826,261 @@
       renderFood();
       try { keepFood(await api(`/api/nutrition/day/${day}`, { method: "PUT", body: JSON.stringify({ complete }) })); }
       catch (e) { data.complete = !complete; if (foodData === data) renderFood(); throw e; }
+    });
+
+    const saveSteps = guard(async (text) => {
+      const digits = text.replace(/\D/g, ""), steps = digits === "" ? null : Number(digits), day = foodDay;
+      try { keepFood(await api(`/api/nutrition/day/${day}`, { method: "PUT", body: JSON.stringify({ steps }) })); }
+      catch (e) { if (foodDay === day) renderFood(); throw e; }
+    });
+
+    // ---- Obiettivo ----
+    // Il server ha gli stessi limiti (src/goals.py): qui servono a mostrare subito il risultato
+    const GOAL_NAMES = { cut: "Definizione", maintain: "Mantenimento", bulk: "Massa" }, GOAL_DELTAS = { cut: -300, maintain: 0, bulk: 200 };
+    const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtNum(Math.abs(n))}`;
+    const perWeek = (delta) => `${signed(Math.round(delta * 7 / 770) / 10)} kg a settimana`;
+    const toFive = (n) => Math.floor(n / 5 + .5) * 5;
+    const carbsFor = (kcal, protein, fat) => Math.max(0, toFive((kcal - protein * 4 - fat * 9) / 4));
+    function safeDelta(kind, delta, maintenance) {
+      if (kind === "maintain") return 0;
+      const size = Math.max(50, Math.min(500, Math.abs(delta)));
+      return kind === "cut" ? Math.max(-size, goalData.estimate.bmr - maintenance) : size;
+    }
+    function keepGoal(data) { goalData = data; cacheSet("/api/nutrition/goal", data); }
+    const daysBetween = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 864e5));
+
+    function openFoodGoal() {
+      if (!goalData.estimate) return openSetup();
+      if (!goalData.goal) return openGoalPick();
+      maintOpen = false;
+      renderGoalPage();
+      showFoodPage("goal", "in-next");
+    }
+    function leaveGoal() { showFoodPage("main", "in-back"); loadFood(); }
+
+    function renderGoalPage() {
+      const { goal: g, estimate: est, previous: p } = goalData;
+      const days = daysBetween(g.start_day, todayLocal()), way = g.target_weight === null ? 0 : g.target_weight - g.start_weight;
+      const done = way ? Math.max(0, Math.min(1, (est.kg - g.start_weight) / way)) : 1;
+      const weeks = way && g.delta ? Math.ceil(Math.abs(g.target_weight - est.kg) * 7700 / Math.abs(g.delta * 7)) : 0;
+      const eta = !way ? "" : done >= 1 ? "traguardo raggiunto" : `circa ${plural(weeks, "settimana", "settimane")}`;
+      const moved = Math.abs(est.total - g.maintenance) >= 50;
+      const parts = [["Metabolismo basale", "", est.bmr], ["Vita quotidiana", "", est.life],
+        ["Passi", `${fmtNum(est.steps)} al giorno${est.steps_measured ? ", media" : ""}`, est.walking], ["Allenamenti", est.workouts ? `${est.workouts} a settimana` : "nessuno", est.training]];
+      const before = () => {
+        const length = daysBetween(p.start_day, p.end_day), change = p.end_weight === null ? "" : `, ${signed(Math.round((p.end_weight - p.start_weight) * 10) / 10)} kg`;
+        return `${GOAL_NAMES[p.kind]}${change} in ${length < 14 ? plural(Math.max(1, length), "giorno", "giorni") : `${Math.round(length / 7)} settimane`}`;
+      };
+      const step = (by) => { const next = safeDelta(g.kind, g.delta + by, g.maintenance); return `<button type="button" class="fd-step num" onclick="moveDelta(${by})" ${next === g.delta || Math.sign(g.delta + by) !== Math.sign(g.delta) ? "disabled" : ""} aria-label="50 calorie in ${by > 0 ? "più" : "meno"}">${by > 0 ? "+" : "−"}50</button>`; };
+      $("food-goal").innerHTML = `
+        <button type="button" class="back" onclick="leaveGoal()">‹ Alimentazione</button>
+        <div class="flex justify-between items-center gap-3"><h2 class="text-2xl font-bold tracking-tight text-fg">${GOAL_NAMES[g.kind]}</h2><span class="text-sm text-muted">${days ? `settimana ${Math.floor(days / 7) + 1}` : "da oggi"}</span></div>
+        <div class="card">
+          <div class="flex justify-between items-center gap-3"><span class="num font-bold" style="font-size:44px; line-height:1">${fmtNum(est.kg)}<span class="text-muted font-semibold" style="font-size:20px"> kg</span></span><span class="text-sm font-semibold">${eta}</span></div>
+          ${way ? `<div class="fd-track" style="margin:12px 0 6px"><div style="width:${Math.round(done * 100)}%"></div></div>` : ""}
+          <div class="flex justify-between text-muted" style="font-size:13px; ${way ? "" : "margin-top:8px"}"><span>inizio ${fmtNum(g.start_weight)}</span><span>${way ? `traguardo ${fmtNum(g.target_weight)}` : "peso stabile"}</span></div>
+        </div>
+        <div class="card space-y-4 text-center">
+          <div class="flex justify-between items-center">${g.delta ? step(-50) : "<span></span>"}<div><div class="num font-bold" style="font-size:min(54px, 14.5vw); line-height:1">${fmtNum(g.kcal)}</div><div class="text-muted" style="font-size:min(13px, 3.5vw); margin-top:4px; white-space:nowrap">${g.delta ? `${signed(g.delta)} kcal · ${perWeek(g.delta).replace("a settimana", "a sett.")}` : "calorie al giorno"}</div></div>${g.delta ? step(50) : "<span></span>"}</div>
+          ${macrosHtml(g)}
+          <button type="button" class="font-semibold text-fg w-full" style="min-height:44px; margin:4px 0 -8px; font-size:15px" onclick="openMacros()">Modifica macronutrienti</button>
+        </div>
+        <div class="tile" style="border-radius:28px; padding:4px 16px">
+          <button type="button" class="w-full flex justify-between items-center text-fg" style="min-height:50px" onclick="toggleMaint()" aria-expanded="${maintOpen}"><span class="font-semibold" style="font-size:15px">Mantenimento</span><span class="num font-bold" style="font-size:20px">${fmtNum(g.maintenance)} ${maintOpen ? "⌃" : "›"}</span></button>
+          ${maintOpen ? `<div style="padding-bottom:8px">${moved ? `<div class="text-muted" style="font-size:13px; padding:2px 0 8px">Con i dati di oggi la stima è ${fmtNum(est.total)}:</div>` : ""}${parts.map(([label, note, k], i) => `<div class="flex justify-between items-center border-t border-soft" style="min-height:38px; font-size:14px"><span>${label} <span class="text-muted">${note}</span></span><span class="num font-semibold" style="font-size:18px">${i ? "+" : ""}${fmtNum(k)}</span></div>`).join("")}</div>` : ""}
+          ${moved ? `<div class="flex justify-between items-center gap-3 border-t border-soft" style="min-height:58px; font-size:14px"><span>La stima ora è ${fmtNum(est.total)}</span><button type="button" class="btn-secondary shrink-0" style="min-height:42px" onclick="refreshGoal()">Aggiorna</button></div>` : ""}
+          ${p ? `<div class="flex justify-between items-center gap-3 border-t border-soft" style="min-height:50px; font-size:15px"><span class="font-semibold">Prima</span><span class="text-muted text-right">${before()}</span></div>` : ""}
+        </div>
+        <button type="button" class="btn-secondary w-full" style="min-height:50px; font-size:15px" onclick="openGoalPick()">Cambia obiettivo</button>
+        <p class="text-muted" style="font-size:13px">È una stima, non sostituisce un medico o un nutrizionista.</p>`;
+    }
+    function toggleMaint() { maintOpen = !maintOpen; renderGoalPage(); }
+
+    // I tocchi su −50 e +50 si vedono subito; al server arriva l'ultimo valore
+    let goalVersion = 0;
+    const patchGoal = (change) => api("/api/nutrition/goal", { method: "PATCH", body: JSON.stringify(change) });
+    async function moveDelta(by) {
+      const g = goalData.goal, version = ++goalVersion;
+      const delta = safeDelta(g.kind, g.delta + by, g.maintenance), kcal = g.maintenance + delta;
+      goalData = { ...goalData, goal: { ...g, delta, kcal, carbs: carbsFor(kcal, g.protein, g.fat) } };
+      renderGoalPage();
+      await new Promise(resolve => setTimeout(resolve, 350));
+      if (version !== goalVersion) return;
+      await guard(async () => {
+        try { const data = await patchGoal({ delta }); if (version === goalVersion) keepGoal(data); }
+        catch (e) { if (version === goalVersion) goalData = await api("/api/nutrition/goal").catch(() => goalData); throw e; }
+        finally { if (version === goalVersion && goalData && goalData.goal) { renderGoalPage(); if (currentTab === "food" && !$("food-main").classList.contains("hidden")) loadFood(); } }
+      })();
+    }
+    const refreshGoal = guard(async () => { keepGoal(await patchGoal({ refresh: true })); renderGoalPage(); toast("Obiettivo aggiornato.", "ok"); });
+
+    // ---- Scegliere l'obiettivo: uno alla volta ----
+    function openGoalPick() {
+      const g = goalData.goal, { allowed } = goalData.estimate;
+      $("gp-title").textContent = g ? "Cambia obiettivo" : "Scegli un obiettivo";
+      $("gp-end").classList.toggle("hidden", !g);
+      pickGoalKind(g ? g.kind : allowed[0]);
+      openSheet("goal-pick-modal");
+    }
+    function pickGoalKind(kind) {
+      const { goal: g, estimate: est } = goalData, half = (n) => Math.round(n * 2) / 2;
+      goalChoice = kind;
+      $("gp-choices").innerHTML = est.allowed.map(k => {
+        const now = g && g.kind === k, delta = now ? g.delta : safeDelta(k, GOAL_DELTAS[k], est.total);
+        return `<button type="button" class="fd-choice" onclick="pickGoalKind('${k}')" aria-pressed="${k === kind}"><span><span class="block font-bold text-fg">${GOAL_NAMES[k]}</span><span class="block text-muted text-sm">${fmtNum(now ? g.kcal : est.total + delta)} kcal, ${delta ? perWeek(delta) : "peso stabile"}</span></span>${now ? `<span class="text-xs font-semibold text-muted shrink-0">in corso</span>` : ""}</button>`;
+      }).join("");
+      const same = !!g && g.kind === kind;
+      $("gp-target-row").classList.toggle("hidden", kind === "maintain");
+      $("gp-target").value = kind === "maintain" ? "" : inputNum(same ? g.target_weight : kind === "cut" ? Math.max(Math.ceil(est.min_target * 2) / 2, half(est.kg * .96)) : half(est.kg * 1.03));
+      $("gp-note").textContent = g && !same && g.start_day < todayLocal() ? `${GOAL_NAMES[g.kind]} si chiude oggi e resta tra gli obiettivi passati.`
+        : !est.allowed.includes("cut") ? (est.adult ? "Il tuo peso è già basso per la tua altezza: per scendere parlane con un medico." : "La definizione è solo per maggiorenni.") : "";
+      $("gp-note").classList.toggle("hidden", !$("gp-note").textContent);
+      $("gp-start").textContent = same ? (kind === "maintain" ? "Già in corso" : "Salva il peso da raggiungere") : `Inizia ${GOAL_NAMES[kind].toLowerCase()}`;
+      $("gp-start").disabled = same && kind === "maintain";
+      $("gp-start").style.opacity = same && kind === "maintain" ? .45 : 1;
+    }
+    const startGoal = guard(async () => {
+      const target = goalChoice === "maintain" ? null : parseNum($("gp-target").value);
+      if (goalChoice !== "maintain" && !(target > 0)) return toast("Scrivi il peso da raggiungere.");
+      if (foodBusy) return;
+      foodBusy = true;
+      try {
+        const same = goalData.goal && goalData.goal.kind === goalChoice;
+        keepGoal(same ? await patchGoal({ target_weight: target }) : await post("/api/nutrition/goal", { kind: goalChoice, day: todayLocal(), target_weight: target }));
+        closeModal("goal-pick-modal");
+        openFoodGoal();
+      } finally { foodBusy = false; }
+    });
+    const endGoal = guard(async () => {
+      if (!await showMessage("Togliere l'obiettivo?", "Il diario resta. Le giornate non avranno più un traguardo di calorie.", "Togli", { danger: true })) return;
+      keepGoal(await api(`/api/nutrition/goal?day=${todayLocal()}`, { method: "DELETE" }));
+      closeModal("goal-pick-modal");
+      leaveGoal();
+    });
+
+    // ---- Macronutrienti: si scelgono proteine e grassi, i carboidrati sono il resto ----
+    function openMacros() {
+      const g = goalData.goal;
+      macroDraft = { protein: String(g.protein), fat: String(g.fat) };
+      $("mm-title").textContent = `${fmtNum(g.kcal)} kcal al giorno`;
+      const row = (key, label, color) => `<div class="fd-macro"><div class="min-w-0"><div class="font-semibold"><span class="fd-dot" style="background:${color}"></span>${label}</div><div class="text-muted" style="font-size:13px; margin-top:2px" id="mm-sub-${key}"></div></div>
+        <button type="button" class="fd-step num" onclick="stepMacro('${key}', -5)" aria-label="${label}, 5 grammi in meno">−</button>
+        <label class="fd-grams"><input id="mm-${key}" class="num" type="text" inputmode="numeric" maxlength="3" oninput="setMacro('${key}', this.value)" onfocus="this.select()" aria-label="${label} in grammi" />g</label>
+        <button type="button" class="fd-step num" onclick="stepMacro('${key}', 5)" aria-label="${label}, 5 grammi in più">+</button></div>`;
+      $("mm-rows").innerHTML = row("protein", "Proteine", "var(--fg)") + row("fat", "Grassi", "var(--muted)")
+        + `<div class="flex justify-between items-center" style="min-height:74px"><div><div class="font-semibold"><span class="fd-dot" style="background:var(--seg-on); box-shadow:inset 0 0 0 1px var(--faint)"></span>Carboidrati</div><div class="text-muted" style="font-size:13px; margin-top:2px" id="mm-sub-carbs"></div></div><span id="mm-carbs" class="num font-bold" style="font-size:28px"></span></div>`;
+      renderMacros(true);
+      openSheet("macro-modal");
+    }
+    function renderMacros(fill = false) {
+      const { goal: g, estimate: est } = goalData, p = Number(macroDraft.protein), f = Number(macroDraft.fat), c = carbsFor(g.kcal, p, f), ref = est.reference_kg;
+      if (fill) { $("mm-protein").value = macroDraft.protein; $("mm-fat").value = macroDraft.fat; }
+      const share = (n) => Math.max(0, Math.round(n / g.kcal * 100));
+      $("mm-sub-protein").textContent = `${fmtNum(p / est.kg)} g per kg · ${share(p * 4)}%`;
+      $("mm-sub-fat").textContent = `${fmtNum(f / est.kg)} g per kg · ${share(f * 9)}%`;
+      $("mm-sub-carbs").textContent = `il resto · ${Math.max(0, 100 - share(p * 4) - share(f * 9))}%`;
+      $("mm-carbs").textContent = `${fmtNum(c)} g`;
+      $("mm-share").innerHTML = [[p * 4, "var(--fg)"], [f * 9, "var(--muted)"], [c * 4, "var(--seg-on); box-shadow:inset 0 0 0 1px var(--faint)"]].map(([n, color]) => `<div style="flex:${Math.max(0, n)} 0 0; border-radius:4px; background:${color}"></div>`).join("");
+      const warn = p * 4 + f * 9 > g.kcal ? "Proteine e grassi superano le calorie del giorno."
+        : p < .8 * ref || p > 3 * ref ? `Le proteine devono essere tra ${Math.round(.8 * ref)} e ${Math.round(3 * ref)} g.`
+        : f < .5 * ref ? `I grassi devono essere almeno ${Math.round(.5 * ref)} g.` : "";
+      $("mm-warn").textContent = warn;
+      $("mm-warn").classList.toggle("hidden", !warn);
+      $("mm-save").disabled = !!warn;
+      $("mm-save").style.opacity = warn ? .45 : 1;
+    }
+    function setMacro(key, text) { macroDraft[key] = text.replace(/\D/g, ""); renderMacros(); }
+    function stepMacro(key, by) { macroDraft[key] = String(Math.max(0, Number(macroDraft[key]) + by)); renderMacros(true); }
+    function useRecommended() {
+      const ref = goalData.estimate.reference_kg;
+      macroDraft = { protein: String(toFive(1.8 * ref)), fat: String(toFive(.9 * ref)) };
+      renderMacros(true);
+    }
+    const saveMacros = guard(async () => {
+      if ($("mm-save").disabled) return;
+      keepGoal(await patchGoal({ protein: Number(macroDraft.protein), fat: Number(macroDraft.fat) }));
+      closeModal("macro-modal");
+      renderGoalPage();
+    });
+
+    // ---- Dati personali: al primo obiettivo e in Account ----
+    function profileFieldsHtml(id) {
+      const p = goalData.profile || {}, sex = (value, label) => `<button type="button" onclick="pickSex('${id}', '${value}')" data-sex="${value}" aria-pressed="${p.sex === value}" class="flex-1 px-3 py-1.5 rounded-xl transition ${p.sex === value ? "seg-on font-bold" : "text-muted font-medium"}">${label}</button>`;
+      return `<div id="${id}-sex" class="seg flex p-1 rounded-2xl text-xs" role="group" aria-label="Sesso">${sex("m", "Uomo")}${sex("f", "Donna")}</div>
+        <label class="fd-field">Data di nascita<input id="${id}-birth" class="field" type="date" min="1920-01-01" max="${todayLocal()}" value="${esc(p.birth_date || "")}" /></label>
+        <label class="fd-field">Altezza (cm)<input id="${id}-height" class="field" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="${esc(inputNum(p.height_cm))}" /></label>
+        <label class="fd-field"><span>Passi al giorno<span class="block text-muted" style="font-size:12px">in media, li trovi nell'app Salute del telefono</span></span><input id="${id}-steps" class="field" type="text" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(p.steps ?? "")}" /></label>`;
+    }
+    const consentHtml = (id) => goalData.profile ? "" : `<label class="flex items-start gap-3 text-sm text-fg-2"><input id="${id}-consent" type="checkbox" class="mt-1 w-5 h-5 accent-blue-500 shrink-0" /><span>Acconsento all'uso di questi dati per calcolare le calorie. Posso eliminarli quando voglio da Account.</span></label>`;
+    function pickSex(id, value) {
+      $(`${id}-sex`).querySelectorAll("button").forEach(b => {
+        const on = b.dataset.sex === value;
+        b.setAttribute("aria-pressed", String(on));
+        b.className = `flex-1 px-3 py-1.5 rounded-xl transition ${on ? "seg-on font-bold" : "text-muted font-medium"}`;
+      });
+    }
+    // Legge e salva i campi; false se manca qualcosa
+    async function sendProfile(id) {
+      const picked = $(`${id}-sex`).querySelector('[aria-pressed="true"]'), height = parseNum($(`${id}-height`).value);
+      const steps = $(`${id}-steps`).value.replace(/\D/g, ""), weightField = $(`${id}-weight`), weight = weightField ? parseNum(weightField.value) : null;
+      const wrong = !picked ? "Scegli uomo o donna: la formula è diversa." : !$(`${id}-birth`).value ? "Scrivi la data di nascita." : !(height > 0) ? "Scrivi l'altezza in cm."
+        : steps === "" ? "Scrivi quanti passi fai al giorno, anche a occhio." : weightField && !(weight > 0) ? "Scrivi il tuo peso." : !goalData.profile && !$(`${id}-consent`).checked ? "Serve il tuo consenso per usare questi dati." : "";
+      if (wrong) { toast(wrong); return false; }
+      keepGoal(await api("/api/nutrition/profile", { method: "PUT", body: JSON.stringify({
+        sex: picked.dataset.sex, birth_date: $(`${id}-birth`).value, height_cm: height, steps: Number(steps), consent: true, weight_kg: weight, day: todayLocal() }) }));
+      return true;
+    }
+    function openSetup() {
+      const w = goalData.weight;
+      $("food-setup").innerHTML = `
+        <button type="button" class="back" onclick="showFoodPage('main', 'in-back')">‹ Alimentazione</button>
+        <h2 class="text-2xl font-bold tracking-tight text-fg">I tuoi dati</h2>
+        <p class="text-fg-2" style="font-size:15px">Servono per stimare quante calorie consumi in un giorno.</p>
+        <div class="card space-y-3">${profileFieldsHtml("fs")}
+          ${w ? `<div class="flex justify-between items-center" style="min-height:44px; font-size:15px"><span>Peso, media 7 giorni</span><span class="num font-bold" style="font-size:20px">${fmtNum(w.kg)} kg</span></div>`
+            : `<label class="fd-field">Peso (kg)<input id="fs-weight" class="field" type="text" inputmode="decimal" maxlength="5" autocomplete="off" /></label>`}</div>
+        ${consentHtml("fs")}
+        <button type="button" class="btn-primary" style="min-height:54px" onclick="saveSetup()">Continua</button>`;
+      showFoodPage("setup", "in-next");
+    }
+    const saveSetup = guard(async () => {
+      if (foodBusy) return;
+      foodBusy = true;
+      try {
+        if (!await sendProfile("fs")) return;
+        if (goalData.goal) return openFoodGoal();      // mancava solo il peso
+        showFoodPage("main", "in-back");
+        renderFood();
+        openGoalPick();
+      } finally { foodBusy = false; }
+    });
+
+    async function loadProfile() {
+      await showFresh(["/api/nutrition/goal"], data => {
+        goalData = data;
+        if (!$("acc-profile").contains(document.activeElement)) renderProfileCard();
+      });
+    }
+    function renderProfileCard() {
+      const el = $("acc-profile");
+      el.innerHTML = `<span class="label">Dati personali</span>
+        ${goalData.profile ? "" : `<p class="text-sm text-muted">Facoltativi: servono per l'obiettivo in Alimentazione.</p>`}
+        ${profileFieldsHtml("ap")}${consentHtml("ap")}
+        <button type="button" class="btn-secondary w-full" onclick="saveProfile()">Salva</button>
+        ${goalData.profile ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px; margin-bottom:-8px" onclick="deleteProfile()">Elimina questi dati</button>` : ""}`;
+      el.classList.remove("hidden");
+    }
+    const saveProfile = guard(async () => {
+      if (!await sendProfile("ap")) return;
+      if (document.activeElement) document.activeElement.blur();
+      renderProfileCard();
+      toast("Dati salvati.", "ok");
+    });
+    const deleteProfile = guard(async () => {
+      if (!await showMessage("Eliminare i dati personali?", "Si cancellano anche gli obiettivi e i passi. Peso e diario restano.", "Elimina", { danger: true })) return;
+      keepGoal(await api("/api/nutrition/profile", { method: "DELETE" }));
+      renderProfileCard();
+      toast("Dati eliminati.", "ok");
     });
 
     // ---- Aggiungere: pasti pronti o singoli alimenti ----
@@ -3878,9 +4209,9 @@
     }
 
     // ---- Pagine: pasto e alimento ----
-    function showFoodPage(page, motion) {   // main | meal | edit
+    function showFoodPage(page, motion) {   // main | meal | edit | goal | setup
       hideToast();
-      ["main", "meal", "edit"].forEach(p => $(`food-${p}`).classList.toggle("hidden", p !== page));
+      ["main", "meal", "edit", "goal", "setup"].forEach(p => $(`food-${p}`).classList.toggle("hidden", p !== page));
       if (motion) playIn($(`food-${page}`), motion);
       window.scrollTo(0, 0);
     }
@@ -4220,6 +4551,7 @@
       if (tab === "food") { foodDay = todayLocal(); showFoodPage("main"); await loadFood(); }
       if (tab === "account") {
         // Aggiorna il profilo: l'email potrebbe essere stata verificata da un altro dispositivo
+        guard(loadProfile)();
         try { me = await api("/api/auth/me"); } catch (e) { if (e.silent) return; }
         renderAccount();
       }

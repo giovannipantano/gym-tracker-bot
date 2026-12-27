@@ -237,11 +237,15 @@ def day_data(user_id: int, day: str) -> dict:
         complete = {r[0] for r in conn.execute(
             "SELECT day FROM food_days WHERE user_id = ? AND complete = 1 AND day BETWEEN ? AND ?", (user_id, week[0], week[-1])
         ).fetchall()}
+        steps = conn.execute(
+            "SELECT steps FROM food_days WHERE user_id = ? AND day = ?", (user_id, current.isoformat())
+        ).fetchone()
     entries = [(r[4], _entry_dict(r)) for r in rows]
     today = [e for d, e in entries if d == current.isoformat()]
     return {
         "day": current.isoformat(),
         "complete": current.isoformat() in complete,
+        "steps": steps[0] if steps else None,
         "entries": today,
         "totals": totals([item for e in today for item in e["items"]]),
         "week": [
@@ -326,6 +330,19 @@ def set_day_complete(user_id: int, day: str, complete: bool) -> None:
             """INSERT INTO food_days (user_id, day, complete) VALUES (?, ?, ?)
                ON CONFLICT (user_id, day) DO UPDATE SET complete = excluded.complete""",
             (user_id, current, int(complete))
+        )
+
+
+def set_day_steps(user_id: int, day: str, steps: int | None) -> None:
+    """Passi del giorno; None = togli."""
+    current = parse_day(day).isoformat()
+    if steps is not None and not (0 <= steps <= 200_000):
+        raise NutritionError("Controlla il numero di passi")
+    with get_connection() as conn:
+        conn.execute(
+            """INSERT INTO food_days (user_id, day, steps) VALUES (?, ?, ?)
+               ON CONFLICT (user_id, day) DO UPDATE SET steps = excluded.steps""",
+            (user_id, current, steps)
         )
 
 

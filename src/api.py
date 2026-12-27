@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from src import admin as admin_stats
 from src import body as body_store
 from src import config, emailer
+from src import goals as goal_store
 from src import nutrition as food_store
 from src import routines as routine_store
 from src import users as user_store
@@ -295,7 +296,34 @@ class FoodEntryEditReq(BaseModel):
 
 
 class FoodDayReq(BaseModel):
-    complete: bool
+    """Si cambia solo quello che c'è; steps = null toglie i passi."""
+    complete: bool | None = None
+    steps: int | None = None
+
+
+class ProfileReq(BaseModel):
+    sex: str = Field(max_length=1)
+    birth_date: str = Field(max_length=10)
+    height_cm: float = Field(allow_inf_nan=False)
+    steps: int
+    consent: bool = False
+    weight_kg: float | None = Field(default=None, allow_inf_nan=False)     # solo se non c'è ancora una pesata
+    day: str | None = Field(default=None, max_length=10)
+
+
+class StartGoalReq(BaseModel):
+    kind: str = Field(max_length=20)
+    day: str = Field(max_length=10)
+    target_weight: float | None = Field(default=None, allow_inf_nan=False)
+
+
+class GoalEditReq(BaseModel):
+    delta: int | None = Field(default=None, ge=-1000, le=1000)
+    protein: int | None = Field(default=None, ge=0, le=1000)
+    fat: int | None = Field(default=None, ge=0, le=1000)
+    recommended: bool = False
+    refresh: bool = False
+    target_weight: float | None = Field(default=None, allow_inf_nan=False)
 
 
 class NotesReq(BaseModel):
@@ -851,15 +879,59 @@ def _nutrition(call, *args):
         raise HTTPException(status_code=422, detail=str(e))
 
 
+def _food_day(user_id: int, day: str) -> dict:
+    data = _nutrition(food_store.day_data, user_id, day)
+    return {**data, "goal": goal_store.goal_for_day(user_id, data["day"])}
+
+
 @app.get("/api/nutrition/day")
 def api_nutrition_day(day: str = Query(max_length=10), user: dict = Depends(get_current_user)):
-    return _nutrition(food_store.day_data, user["id"], day)
+    return _food_day(user["id"], day)
 
 
 @app.put("/api/nutrition/day/{day}")
-def api_nutrition_day_complete(day: str, req: FoodDayReq, user: dict = Depends(get_current_user)):
-    _nutrition(food_store.set_day_complete, user["id"], day, req.complete)
-    return _nutrition(food_store.day_data, user["id"], day)
+def api_nutrition_update_day(day: str, req: FoodDayReq, user: dict = Depends(get_current_user)):
+    if req.complete is not None:
+        _nutrition(food_store.set_day_complete, user["id"], day, req.complete)
+    if "steps" in req.model_fields_set:
+        _nutrition(food_store.set_day_steps, user["id"], day, req.steps)
+    return _food_day(user["id"], day)
+
+
+# --- Dati personali e obiettivo: ogni modifica risponde con la situazione aggiornata ---
+@app.get("/api/nutrition/goal")
+def api_nutrition_goal(user: dict = Depends(get_current_user)):
+    return goal_store.goal_data(user["id"])
+
+
+@app.put("/api/nutrition/profile")
+def api_save_profile(req: ProfileReq, user: dict = Depends(get_current_user)):
+    _nutrition(goal_store.save_profile, user["id"], req.sex, req.birth_date, req.height_cm, req.steps, req.consent, req.weight_kg, req.day)
+    return goal_store.goal_data(user["id"])
+
+
+@app.delete("/api/nutrition/profile")
+def api_delete_profile(user: dict = Depends(get_current_user)):
+    goal_store.delete_profile(user["id"])
+    return goal_store.goal_data(user["id"])
+
+
+@app.post("/api/nutrition/goal")
+def api_start_goal(req: StartGoalReq, user: dict = Depends(get_current_user)):
+    _nutrition(goal_store.start_goal, user["id"], req.kind, req.day, req.target_weight)
+    return goal_store.goal_data(user["id"])
+
+
+@app.patch("/api/nutrition/goal")
+def api_update_goal(req: GoalEditReq, user: dict = Depends(get_current_user)):
+    _nutrition(goal_store.update_goal, user["id"], req.delta, req.protein, req.fat, req.recommended, req.refresh, req.target_weight)
+    return goal_store.goal_data(user["id"])
+
+
+@app.delete("/api/nutrition/goal")
+def api_end_goal(day: str = Query(max_length=10), user: dict = Depends(get_current_user)):
+    _nutrition(goal_store.end_goal, user["id"], day)
+    return goal_store.goal_data(user["id"])
 
 
 @app.get("/api/nutrition/library")
@@ -903,13 +975,13 @@ def api_delete_meal(meal_id: int, user: dict = Depends(get_current_user)):
 @app.post("/api/nutrition/entries")
 def api_add_food_entry(req: FoodEntryReq, user: dict = Depends(get_current_user)):
     entry_id = _nutrition(food_store.add_entry, user["id"], req.day, req.slot, req.meal_id, req.food_id, req.grams)
-    return {"id": entry_id, "day": _nutrition(food_store.day_data, user["id"], req.day)}
+    return {"id": entry_id, "day": _food_day(user["id"], req.day)}
 
 
 @app.put("/api/nutrition/entries/{entry_id}")
 def api_update_food_entry(entry_id: int, req: FoodEntryEditReq, user: dict = Depends(get_current_user)):
     day = _nutrition(food_store.update_entry, user["id"], entry_id, req.grams)
-    return _nutrition(food_store.day_data, user["id"], day)
+    return _food_day(user["id"], day)
 
 
 @app.delete("/api/nutrition/entries/{entry_id}")

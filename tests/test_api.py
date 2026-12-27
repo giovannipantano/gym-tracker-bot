@@ -680,3 +680,26 @@ def test_nutrition_endpoints_and_isolation(client, logged):
 
     for path in (f"entries/{entry}", f"meals/{meal['id']}", f"foods/{food['id']}"):
         assert client.delete(f"/api/nutrition/{path}", headers=logged).status_code == 200
+
+
+def test_goal_endpoints_and_isolation(client, logged):
+    profile = {"sex": "m", "birth_date": "1996-03-14", "height_cm": 178, "steps": 8000, "weight_kg": 76.4, "day": "2026-01-05"}
+    assert client.get("/api/nutrition/goal").status_code == 401
+    assert client.put("/api/nutrition/profile", headers=logged, json=profile).status_code == 422               # senza consenso
+    assert client.put("/api/nutrition/profile", headers=logged, json={**profile, "consent": True}).json()["estimate"]["bmr"] > 1700
+    wrong = client.post("/api/nutrition/goal", headers=logged, json={"kind": "cut", "day": "2026-01-05", "target_weight": 90})
+    assert wrong.status_code == 422 and "76,4" in wrong.json()["detail"]
+    goal = client.post("/api/nutrition/goal", headers=logged, json={"kind": "cut", "day": "2026-01-05", "target_weight": 74}).json()["goal"]
+    assert client.patch("/api/nutrition/goal", headers=logged, json={"delta": -200}).json()["goal"]["kcal"] == goal["kcal"] + 100
+    day = client.put("/api/nutrition/day/2026-01-05", headers=logged, json={"steps": 9000}).json()
+    assert day["steps"] == 9000 and day["complete"] is False and day["goal"]["kind"] == "cut"
+    assert client.put("/api/nutrition/day/2026-01-05", headers=logged, json={"complete": True}).json()["steps"] == 9000
+
+    other = auth(register(client, "altro@example.com").json()["token"])
+    assert client.get("/api/nutrition/goal", headers=other).json()["goal"] is None
+    assert client.get("/api/nutrition/day?day=2026-01-05", headers=other).json()["goal"] is None
+    assert client.delete("/api/nutrition/goal?day=2026-01-06", headers=other).status_code == 404
+    assert client.delete("/api/nutrition/profile", headers=other).status_code == 200
+    assert client.get("/api/nutrition/goal", headers=logged).json()["goal"]["delta"] == -200
+    assert client.delete("/api/nutrition/goal?day=2026-01-06", headers=logged).json()["previous"]["kind"] == "cut"
+    assert client.delete("/api/nutrition/profile", headers=logged).json()["profile"] is None
