@@ -4,7 +4,7 @@ App web (PWA, installabile su iPhone) per registrare gli allenamenti. Ogni perso
 (email + password), le proprie schede e i propri dati. Backend FastAPI + SQLite.
 
 Funzioni: account con verifica email e recupero password · schede personali (editor, import CSV)
-· registrazione serie (peso × ripetizioni o secondi) · alimentazione (alimenti, pasti preimpostati, calorie e nutrienti del giorno, obiettivo con stima del mantenimento) · storico · progressi (1RM stimato, volume, carico massimo)
+· registrazione serie (peso × ripetizioni o secondi) · alimentazione (alimenti, pasti preimpostati, calorie e nutrienti del giorno, obiettivo con stima del mantenimento, ricerca e codice a barre) · storico · progressi (1RM stimato, volume, carico massimo)
 · volume settimanale per gruppo muscolare · esportazione ed eliminazione dell'account · email di novità solo con consenso.
 
 ## Avvio
@@ -142,6 +142,17 @@ Rilancia lo script quando aggiungi nuove classi Tailwind a `index.html`. Le icon
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+## Da dove arrivano i valori degli alimenti
+
+- **Alimenti semplici** (riso, pollo, zucchine…): Banca dati svizzera dei valori nutritivi, Ufficio federale della sicurezza alimentare
+  e di veterinaria (USAV), V 7.1. Uso libero citando la fonte. È nel file `src/data/swiss_foods.json`; per una versione nuova scarica
+  l'Excel da https://naehrwertdaten.ch/it/downloads/ e lancia `python scripts/import_swiss_foods.py <file.xlsx>` (serve `pip install openpyxl`).
+- **Prodotti confezionati**: [Open Food Facts](https://world.openfoodfacts.org), licenza ODbL, letti dal server con il codice a barre e
+  conservati nella tabella `barcode_products`. La licenza chiede di non mescolarli con altre banche dati: tienili separati.
+- **Lettore dei codici** per i telefoni che non ne hanno uno (iPhone): `zxing-wasm` 3.1.9, licenza MIT, in `src/web/vendor/zxing/`.
+
+La fotocamera funziona solo in HTTPS (o su `127.0.0.1`).
 
 ## Formato CSV per importare le schede
 

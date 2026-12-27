@@ -165,7 +165,17 @@ def init_db():
                 vitamin_c REAL,
                 usual_grams REAL,
                 last_used TIMESTAMP,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                source TEXT,
+                barcode TEXT
+            );
+        """)
+        # Risposte di Open Food Facts, comuni a tutti gli utenti (src/food_search.py). data = 'null': prodotto non trovato
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS barcode_products (
+                code TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                fetched_at TEXT NOT NULL
             );
         """)
         cursor.execute("""
@@ -256,6 +266,13 @@ def init_db():
         # Nome facoltativo, usato solo per il saluto nella schermata iniziale
         if "display_name" not in user_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
+
+        # Da dove arrivano i valori di un alimento, e il suo codice a barre
+        cursor.execute("PRAGMA table_info(foods)")
+        food_cols = [col[1] for col in cursor.fetchall()]
+        for column in ("source", "barcode"):
+            if column not in food_cols:
+                cursor.execute(f"ALTER TABLE foods ADD COLUMN {column} TEXT")
 
         # Passi del giorno, facoltativi
         cursor.execute("PRAGMA table_info(food_days)")

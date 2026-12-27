@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from src import admin as admin_stats
 from src import body as body_store
 from src import config, emailer
+from src import food_search
 from src import goals as goal_store
 from src import nutrition as food_store
 from src import routines as routine_store
@@ -271,6 +272,8 @@ class FoodReq(BaseModel):
     """Valori per 100 g. I controlli di senso, con i messaggi, sono in src/nutrition.py."""
     name: str = Field(max_length=200)
     values: dict[str, float | None] = Field(max_length=40)
+    source: str | None = Field(default=None, max_length=20)
+    barcode: str | None = Field(default=None, max_length=14)
 
 
 class MealItemReq(BaseModel):
@@ -875,6 +878,8 @@ def _nutrition(call, *args):
         return call(*args)
     except food_store.NotFound as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except food_search.Unavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except food_store.NutritionError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
@@ -939,9 +944,19 @@ def api_nutrition_library(user: dict = Depends(get_current_user)):
     return {"foods": food_store.list_foods(user["id"]), "meals": food_store.list_meals(user["id"])}
 
 
+@app.get("/api/nutrition/search")
+def api_search_foods(q: str = Query(max_length=80), user: dict = Depends(get_current_user)):
+    return food_search.search_foods(q)
+
+
+@app.get("/api/nutrition/barcode/{code}")
+def api_barcode(code: str, user: dict = Depends(get_current_user)):
+    return _nutrition(food_search.lookup_barcode, user["id"], code[:40])
+
+
 @app.post("/api/nutrition/foods")
 def api_create_food(req: FoodReq, user: dict = Depends(get_current_user)):
-    return _nutrition(food_store.save_food, user["id"], req.name, req.values)
+    return _nutrition(food_store.save_food, user["id"], req.name, req.values, None, req.source, req.barcode)
 
 
 @app.put("/api/nutrition/foods/{food_id}")
