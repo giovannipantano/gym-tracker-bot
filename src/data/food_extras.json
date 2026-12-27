@@ -1,0 +1,835 @@
+{
+ "words": {
+  "swiss:482": "grana padano reggiano",
+  "swiss:72": "latte di soia",
+  "swiss:14129": "latte di soia",
+  "swiss:14114": "latte di avena",
+  "swiss:14130": "latte di avena",
+  "swiss:13450": "latte di riso",
+  "swiss:14133": "latte di riso",
+  "swiss:14113": "latte di mandorla",
+  "swiss:14131": "latte di mandorla",
+  "swiss:14124": "latte di cocco bevanda",
+  "swiss:196": "fondente",
+  "swiss:950": "crackers",
+  "swiss:14191": "cous cous",
+  "swiss:426": "amido di mais maizena",
+  "swiss:425": "farina di mais",
+  "swiss:505": "cottage fiocchi di latte",
+  "swiss:14207": "philadelphia",
+  "swiss:591": "extravergine evo",
+  "swiss:458": "radicchio rosso",
+  "swiss:52": "bianco",
+  "swiss:587": "bianco 0%",
+  "swiss:375": "funghi",
+  "swiss:757": "sarda",
+  "swiss:760": "merluzzo",
+  "swiss:836": "brioche"
+ },
+ "portions": {
+  "swiss:381": [
+   [
+    "Piccola",
+    101.0
+   ],
+   [
+    "Media",
+    118.0
+   ],
+   [
+    "Grande",
+    136.0
+   ]
+  ],
+  "swiss:378": [
+   [
+    "Piccola",
+    149.0
+   ],
+   [
+    "Media",
+    182.0
+   ],
+   [
+    "Grande",
+    223.0
+   ]
+  ],
+  "swiss:382": [
+   [
+    "Piccola",
+    148.0
+   ],
+   [
+    "Media",
+    178.0
+   ],
+   [
+    "Grande",
+    230.0
+   ]
+  ],
+  "swiss:401": [
+   [
+    "Piccola",
+    130.0
+   ],
+   [
+    "Media",
+    150.0
+   ],
+   [
+    "Grande",
+    175.0
+   ]
+  ],
+  "swiss:404": [
+   [
+    "Piccola",
+    129.0
+   ],
+   [
+    "Media",
+    142.0
+   ],
+   [
+    "Grande",
+    156.0
+   ]
+  ],
+  "swiss:405": [
+   [
+    "Piccola",
+    96.0
+   ],
+   [
+    "Media",
+    131.0
+   ],
+   [
+    "Grande",
+    184.0
+   ]
+  ],
+  "swiss:397": [
+   [
+    "Piccolo",
+    76.0
+   ],
+   [
+    "Medio",
+    88.0
+   ],
+   [
+    "Grande",
+    120.0
+   ]
+  ],
+  "swiss:395": [
+   [
+    "Kiwi",
+    69.0
+   ]
+  ],
+  "swiss:379": [
+   [
+    "Albicocca",
+    35.0
+   ]
+  ],
+  "swiss:474": [
+   [
+    "Prugna",
+    66.0
+   ]
+  ],
+  "swiss:479": [
+   [
+    "Prugna",
+    66.0
+   ]
+  ],
+  "swiss:386": [
+   [
+    "Piccolo",
+    40.0
+   ],
+   [
+    "Medio",
+    50.0
+   ],
+   [
+    "Grande",
+    64.0
+   ]
+  ],
+  "swiss:385": [
+   [
+    "Piccola",
+    7.0
+   ],
+   [
+    "Media",
+    12.0
+   ],
+   [
+    "Grande",
+    18.0
+   ]
+  ],
+  "swiss:394": [
+   [
+    "Ciliegia",
+    8.2
+   ]
+  ],
+  "swiss:396": [
+   [
+    "Mango",
+    336.0
+   ]
+  ],
+  "swiss:393": [
+   [
+    "Cachi",
+    168.0
+   ]
+  ],
+  "swiss:398": [
+   [
+    "Limone",
+    58.0
+   ]
+  ],
+  "swiss:388": [
+   [
+    "Mezzo pompelmo",
+    123.0
+   ]
+  ],
+  "swiss:478": [
+   [
+    "10 acini",
+    49.0
+   ]
+  ],
+  "swiss:377": [
+   [
+    "Fetta",
+    84.0
+   ]
+  ],
+  "swiss:402": [
+   [
+    "Fetta",
+    286.0
+   ]
+  ],
+  "swiss:399": [
+   [
+    "Fetta media",
+    69.0
+   ],
+   [
+    "Fetta grande",
+    102.0
+   ]
+  ],
+  "swiss:986": [
+   [
+    "Frutto",
+    18.0
+   ]
+  ],
+  "swiss:13882": [
+   [
+    "Melagrana",
+    282.0
+   ]
+  ],
+  "swiss:13883": [
+   [
+    "Litchi",
+    9.6
+   ]
+  ],
+  "swiss:390": [
+   [
+    "10 lamponi",
+    19.0
+   ]
+  ],
+  "swiss:380": [
+   [
+    "Avocado",
+    136.0
+   ]
+  ],
+  "usda:168155": [
+   [
+    "Lime",
+    67.0
+   ]
+  ],
+  "swiss:384": [
+   [
+    "Dattero",
+    7.1
+   ]
+  ],
+  "usda:168191": [
+   [
+    "Dattero",
+    24.0
+   ]
+  ],
+  "swiss:387": [
+   [
+    "Fico",
+    8.4
+   ]
+  ],
+  "swiss:475": [
+   [
+    "Prugna",
+    9.5
+   ]
+  ],
+  "swiss:355": [
+   [
+    "Piccola",
+    50.0
+   ],
+   [
+    "Media",
+    61.0
+   ],
+   [
+    "Grande",
+    72.0
+   ]
+  ],
+  "swiss:348": [
+   [
+    "Ciliegino",
+    17.0
+   ],
+   [
+    "Perino",
+    62.0
+   ],
+   [
+    "Medio",
+    123.0
+   ],
+   [
+    "Grande",
+    182.0
+   ]
+  ],
+  "swiss:367": [
+   [
+    "Piccola",
+    118.0
+   ],
+   [
+    "Media",
+    196.0
+   ],
+   [
+    "Grande",
+    323.0
+   ]
+  ],
+  "swiss:368": [
+   [
+    "Piccola",
+    70.0
+   ],
+   [
+    "Media",
+    110.0
+   ],
+   [
+    "Grande",
+    150.0
+   ]
+  ],
+  "swiss:360": [
+   [
+    "Piccolo",
+    74.0
+   ],
+   [
+    "Medio",
+    119.0
+   ],
+   [
+    "Grande",
+    164.0
+   ]
+  ],
+  "swiss:359": [
+   [
+    "Piccolo",
+    74.0
+   ],
+   [
+    "Medio",
+    119.0
+   ]
+  ],
+  "usda:169383": [
+   [
+    "Peperone",
+    186.0
+   ]
+  ],
+  "swiss:354": [
+   [
+    "Cetriolo",
+    301.0
+   ]
+  ],
+  "swiss:356": [
+   [
+    "Spicchio",
+    3.0
+   ]
+  ],
+  "swiss:366": [
+   [
+    "Gambo",
+    40.0
+   ]
+  ],
+  "swiss:456": [
+   [
+    "Ravanello",
+    4.5
+   ]
+  ],
+  "swiss:443": [
+   [
+    "Asparago",
+    16.0
+   ]
+  ],
+  "swiss:14161": [
+   [
+    "Asparago",
+    16.0
+   ]
+  ],
+  "swiss:14162": [
+   [
+    "Asparago",
+    16.0
+   ]
+  ],
+  "swiss:363": [
+   [
+    "Cavolino",
+    19.0
+   ]
+  ],
+  "swiss:451": [
+   [
+    "Barbabietola",
+    82.0
+   ]
+  ],
+  "swiss:447": [
+   [
+    "Cespo",
+    53.0
+   ]
+  ],
+  "usda:169205": [
+   [
+    "Medio",
+    128.0
+   ],
+   [
+    "Grande",
+    162.0
+   ]
+  ],
+  "swiss:375": [
+   [
+    "Piccolo",
+    10.0
+   ],
+   [
+    "Medio",
+    18.0
+   ],
+   [
+    "Grande",
+    23.0
+   ]
+  ],
+  "swiss:813": [
+   [
+    "Piccola",
+    170.0
+   ],
+   [
+    "Media",
+    213.0
+   ],
+   [
+    "Grande",
+    369.0
+   ]
+  ],
+  "swiss:13406": [
+   [
+    "Patata",
+    130.0
+   ]
+  ],
+  "swiss:290": [
+   [
+    "Taglia S",
+    44.0
+   ],
+   [
+    "Taglia M",
+    50.0
+   ],
+   [
+    "Taglia L",
+    56.0
+   ]
+  ],
+  "swiss:1070": [
+   [
+    "Uovo",
+    50.0
+   ]
+  ],
+  "swiss:411": [
+   [
+    "Albume",
+    33.0
+   ]
+  ],
+  "swiss:410": [
+   [
+    "Tuorlo",
+    17.0
+   ]
+  ],
+  "swiss:826": [
+   [
+    "Fetta",
+    29.0
+   ]
+  ],
+  "swiss:827": [
+   [
+    "Fetta",
+    29.0
+   ]
+  ],
+  "swiss:825": [
+   [
+    "Fetta",
+    32.0
+   ]
+  ],
+  "swiss:14109": [
+   [
+    "Fetta",
+    32.0
+   ]
+  ],
+  "swiss:929": [
+   [
+    "Fetta",
+    10.0
+   ]
+  ],
+  "swiss:930": [
+   [
+    "Fetta",
+    10.0
+   ]
+  ],
+  "swiss:802": [
+   [
+    "Galletta",
+    9.0
+   ]
+  ],
+  "swiss:836": [
+   [
+    "Piccolo",
+    42.0
+   ],
+   [
+    "Medio",
+    57.0
+   ],
+   [
+    "Grande",
+    67.0
+   ]
+  ],
+  "swiss:834": [
+   [
+    "Piccolo",
+    42.0
+   ],
+   [
+    "Medio",
+    57.0
+   ],
+   [
+    "Grande",
+    67.0
+   ]
+  ],
+  "usda:172816": [
+   [
+    "Pane",
+    60.0
+   ]
+  ],
+  "usda:174916": [
+   [
+    "Piccolo",
+    28.0
+   ],
+   [
+    "Grande",
+    64.0
+   ]
+  ],
+  "usda:173242": [
+   [
+    "Piccola",
+    32.0
+   ],
+   [
+    "Media",
+    49.0
+   ],
+   [
+    "Grande",
+    72.0
+   ]
+  ],
+  "usda:175036": [
+   [
+    "Tortilla",
+    24.0
+   ]
+  ],
+  "usda:172746": [
+   [
+    "Cracker",
+    3.0
+   ]
+  ],
+  "usda:172749": [
+   [
+    "Cracker",
+    4.7
+   ]
+  ],
+  "usda:170894": [
+   [
+    "Vasetto",
+    170.0
+   ]
+  ],
+  "swiss:273": [
+   [
+    "10 mandorle",
+    12.0
+   ]
+  ],
+  "swiss:270": [
+   [
+    "10 nocciole",
+    14.0
+   ]
+  ],
+  "swiss:271": [
+   [
+    "Noce",
+    4.0
+   ]
+  ],
+  "swiss:492": [
+   [
+    "Oliva",
+    2.7
+   ]
+  ],
+  "swiss:493": [
+   [
+    "Oliva",
+    4.4
+   ]
+  ],
+  "usda:172941": [
+   [
+    "Fetta",
+    16.0
+   ]
+  ],
+  "swiss:591": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:598": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:596": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:600": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:603": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:412": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:592": [
+   [
+    "Cucchiaino",
+    4.5
+   ],
+   [
+    "Cucchiaio",
+    13.5
+   ]
+  ],
+  "swiss:472": [
+   [
+    "Cucchiaio",
+    21.0
+   ]
+  ],
+  "swiss:470": [
+   [
+    "Cucchiaino",
+    4.2
+   ],
+   [
+    "Zolletta",
+    2.3
+   ]
+  ],
+  "swiss:471": [
+   [
+    "Cucchiaino",
+    4.2
+   ],
+   [
+    "Zolletta",
+    2.3
+   ]
+  ],
+  "swiss:482": [
+   [
+    "Cucchiaio",
+    5.0
+   ]
+  ],
+  "swiss:696": [
+   [
+    "Cucchiaio",
+    20.0
+   ]
+  ],
+  "swiss:697": [
+   [
+    "Cucchiaio",
+    20.0
+   ]
+  ],
+  "swiss:751": [
+   [
+    "Cucchiaio",
+    16.0
+   ]
+  ],
+  "usda:168604": [
+   [
+    "Cucchiaio",
+    15.0
+   ]
+  ],
+  "usda:168588": [
+   [
+    "Cucchiaio",
+    16.0
+   ]
+  ],
+  "swiss:49": [
+   [
+    "Cucchiaio",
+    14.2
+   ]
+  ],
+  "swiss:14297": [
+   [
+    "Cucchiaio",
+    14.2
+   ]
+  ],
+  "swiss:51": [
+   [
+    "Cucchiaio",
+    14.2
+   ]
+  ]
+ }
+}

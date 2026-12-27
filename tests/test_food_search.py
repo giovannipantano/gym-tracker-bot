@@ -43,8 +43,8 @@ def off(monkeypatch):
 # --- Banca dati svizzera ---
 
 def test_every_simple_food_can_be_saved(make_user):
-    foods = fs._swiss()
-    assert len(foods) > 1000
+    foods = fs._foods()
+    assert len(foods) > 1100 and len({f["source"] for f in foods}) == len(foods)
     assert [f["name"] for f in foods if n._clean_values(f["values"]) is None] == []
 
 
@@ -66,6 +66,33 @@ def test_search_tells_raw_from_cooked():
 def test_search_needs_every_word():
     assert fs.search_foods("riso xyz") == fs.search_foods("") == fs.search_foods("a") == fs.search_foods("di") == []
     assert len(fs.search_foods("pa")) == fs.MAX_RESULTS
+
+
+@pytest.mark.parametrize("text, first", [
+    ("farina di riso", "Farina di riso"), ("yogurt greco", "Yogurt greco 0%"), ("bulgur", "Bulgur, secco"), ("branzino", "Spigola, cruda"),
+    ("latte di soia", "Bevanda a base di soia, naturale"), ("grana padano", "Parmigiano"), ("olio extravergine di oliva", "Olio d'oliva"),
+    ("pesche", "Pesca noce, cruda"), ("arance", "Arancia, cruda"), ("fichi", "Fico, crudo"),
+])
+def test_foods_added_from_usda_and_other_names(text, first):
+    assert fs.search_foods(text)[0]["name"] == first
+
+
+def test_similar_words_are_not_confused():
+    assert not any("Pesce" in f["name"] for f in fs.search_foods("pesche"))
+    assert not any("salamoia" in f["name"] for f in fs.search_foods("salame"))
+
+
+def test_american_carbohydrates_do_not_include_fibre():
+    v = fs.search_foods("farina di ceci")[0]["values"]
+    assert v["carbs"] < 50 and v["fiber"] > 10 and abs(v["protein"] * 4 + v["carbs"] * 4 + v["fat"] * 9 + v["fiber"] * 2 - v["kcal"]) < 40
+
+
+def test_extras_refer_to_existing_foods():
+    from src.portions import extras
+    known = {f["source"] for f in fs._foods()}
+    assert set(extras()["words"]) | set(extras()["portions"]) <= known
+    banana = fs.search_foods("banana")[0]
+    assert banana["portions"][1] == {"name": "Media", "grams": 118}
 
 
 # --- Codice a barre ---

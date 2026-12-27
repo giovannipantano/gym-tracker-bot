@@ -167,7 +167,8 @@ def init_db():
                 last_used TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 source TEXT,
-                barcode TEXT
+                barcode TEXT,
+                portions TEXT
             );
         """)
         # Risposte di Open Food Facts, comuni a tutti gli utenti (src/food_search.py). data = 'null': prodotto non trovato
@@ -270,7 +271,7 @@ def init_db():
         # Da dove arrivano i valori di un alimento, e il suo codice a barre
         cursor.execute("PRAGMA table_info(foods)")
         food_cols = [col[1] for col in cursor.fetchall()]
-        for column in ("source", "barcode"):
+        for column in ("source", "barcode", "portions"):      # portions: JSON, NULL = quelle proposte (src/portions.py)
             if column not in food_cols:
                 cursor.execute(f"ALTER TABLE foods ADD COLUMN {column} TEXT")
 

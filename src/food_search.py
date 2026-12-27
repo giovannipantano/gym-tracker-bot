@@ -1,8 +1,9 @@
 """Da dove arrivano i valori di un alimento nuovo.
 
-- Alimenti semplici: Banca dati svizzera dei valori nutritivi, un file nel progetto (src/data/swiss_foods.json).
+- Alimenti semplici: Banca dati svizzera dei valori nutritivi, completata con quella americana (USDA) dove manca qualcosa.
+  Sono file nel progetto, in src/data, creati dagli script import_swiss_foods.py e import_usda_foods.py.
 - Prodotti confezionati: Open Food Facts, cercati con il codice a barre. Le risposte si conservano nella tabella
-  barcode_products, che contiene SOLO dati di Open Food Facts (licenza ODbL): non va mai mescolata con la banca dati svizzera.
+  barcode_products, che contiene SOLO dati di Open Food Facts (licenza ODbL): non va mai mescolata con le altre banche dati.
 """
 import json
 import logging
@@ -12,21 +13,21 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from pathlib import Path
 
 from src import config
 from src.auth import RateLimiter
 from src.database import get_connection
 from src.nutrition import NUTRIENTS, NotFound, NutritionError
+from src.portions import DATA, default_portions, extras
 
 logger = logging.getLogger(__name__)
-SWISS_FILE = Path(__file__).resolve().parent / "data" / "swiss_foods.json"
+FILES = {"swiss": "swiss_foods.json", "usda": "usda_foods.json"}
 MAX_RESULTS = 30
 
 # --- Alimenti semplici -------------------------------------------------------
 
 _SKIP = {"di", "d", "del", "della", "dei", "delle", "al", "all", "alla", "allo", "ai", "alle", "a", "da", "in", "con", "e", "il", "lo", "la", "i", "gli", "le", "l"}
-_ALIASES = {"evo": "oliva", "extravergine": "oliva", "evoo": "oliva", "macinato": "macinata", "tritato": "tritata", "gamberetti": "gambero"}
+_ALIASES = {"macinato": "macinata", "tritato": "tritata", "gamberetti": "gambero"}
 _COOKED = re.compile(r"\b(cott[oaie]|arrostit[oaie]|arrosto|bollit[oaie]|al vapore|stufat[oaie]|brasat[oaie]|grigliat[oaie]|fritt[oaie])\b", re.I)
 _RAW = re.compile(r"\b(crud[oaie]|secc[oa]|secchi|secche)\b", re.I)
 
@@ -37,8 +38,11 @@ def _words(text: str) -> list[str]:
 
 
 def _stem(word: str) -> str:
-    """«pesca» e «pesche», «patata» e «patate» diventano uguali."""
-    return re.sub(r"h?[aeio]+$", "", word) if len(word) > 3 else word
+    """«mela» e «mele», «arancia» e «arance», «fungo» e «funghi» diventano uguali; «pesche» e «pesce» no (suono duro e dolce)."""
+    if len(word) <= 3:
+        return word
+    hard = re.sub(r"([cg])(?:h[ei]|[ao])$", r"\1h", word)
+    return hard if hard != word else re.sub(r"i?[aeio]$", "", word)
 
 
 def _state(name: str) -> str | None:
@@ -47,25 +51,28 @@ def _state(name: str) -> str | None:
 
 
 @lru_cache(maxsize=1)
-def _swiss() -> list[dict]:
-    data = json.loads(SWISS_FILE.read_text(encoding="utf-8"))
+def _foods() -> list[dict]:
     foods = []
-    for food_id, name, synonyms, category, values in data["foods"]:
-        by_key = dict(zip(data["columns"], values))
-        foods.append({
-            "source": f"swiss:{food_id}", "name": name, "synonyms": synonyms.replace(";", ", "), "category": category, "state": _state(name),
-            "values": {key: by_key[key] for key in NUTRIENTS}, "_name": _words(name), "_more": _words(synonyms),
-        })
+    for origin, file in FILES.items():
+        data = json.loads((DATA / file).read_text(encoding="utf-8"))
+        for food_id, name, synonyms, category, values in data["foods"]:
+            by_key, source = dict(zip(data["columns"], values)), f"{origin}:{food_id}"
+            foods.append({
+                "source": source, "name": name, "synonyms": synonyms.replace(";", ", ") if origin == "swiss" else "",
+                "category": category, "state": _state(name), "portions": default_portions(source),
+                "values": {key: by_key[key] for key in NUTRIENTS},
+                "_name": _words(name), "_more": [w for w in _words(f"{synonyms} {extras()['words'].get(source, '')}") if w not in _SKIP],
+            })
     return foods
 
 
 def search_foods(text: str) -> list[dict]:
-    """Tutte le parole devono esserci. Prima i nomi che iniziano con quello che si cerca, poi i più corti."""
+    """Tutte le parole devono esserci. Prima i nomi che iniziano con quello che si cerca, poi il crudo, poi i più corti."""
     query = [_ALIASES.get(w, w) for w in _words(text) if w not in _SKIP]
     if not query or len("".join(query)) < 2:
         return []
     found = []
-    for food in _swiss():
+    for food in _foods():
         penalty = 0
         for word in query:
             stem = _stem(word)
@@ -81,7 +88,9 @@ def search_foods(text: str) -> list[dict]:
         else:
             first = _stem(food["_name"][0])
             starts = min((i for i, w in enumerate(query) if first == _stem(w)), default=len(query))
-            found.append(((penalty, starts, len(food["name"])), food))
+            if f" {' '.join(query)} " in f" {' '.join(food['_more'])} ":      # è proprio un altro nome di questo alimento
+                penalty = starts = 0
+            found.append(((penalty, starts, food["state"] == "cotto", len(food["name"])), food))
     found.sort(key=lambda item: item[0])
     return [{k: v for k, v in food.items() if k[0] != "_"} for _, food in found[:MAX_RESULTS]]
 

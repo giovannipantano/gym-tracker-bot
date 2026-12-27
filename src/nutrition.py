@@ -10,6 +10,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 from src.database import get_connection
+from src.portions import default_portions
 
 MACROS = ("kcal", "protein", "carbs", "fat")
 OPTIONAL = ("sugars", "saturated", "fiber", "salt", "iron", "calcium", "potassium", "vitamin_c")
@@ -21,12 +22,13 @@ MAX_MEALS = 200
 MAX_MEAL_ITEMS = 40
 MAX_ENTRIES_PER_DAY = 100
 MAX_GRAMS = 5000
+MAX_PORTIONS = 8
 MAX_KCAL = 950            # l'olio, il più calorico, sta intorno a 900
 EARLIEST_DATE = date(2000, 1, 1)
 
 _LABELS = {"kcal": "le calorie", "protein": "le proteine", "carbs": "i carboidrati", "fat": "i grassi"}
 _COLUMNS = ", ".join(NUTRIENTS)
-_FOOD_SELECT = f"SELECT id, name, usual_grams, source, barcode, {_COLUMNS} FROM foods"
+_FOOD_SELECT = f"SELECT id, name, usual_grams, source, barcode, portions, {_COLUMNS} FROM foods"
 
 
 class NutritionError(ValueError):
@@ -97,6 +99,20 @@ def _clean_values(values: dict) -> dict:
     return out
 
 
+def _clean_portions(portions: list[dict]) -> list[dict]:
+    out = []
+    for portion in portions:
+        name = " ".join(str(portion["name"] or "").split())
+        if not name or len(name) > 30:
+            raise NutritionError("Dai un nome alla porzione, al massimo 30 caratteri")
+        if any(p["name"].casefold() == name.casefold() for p in out):
+            raise NutritionError(f"Hai scritto due volte la porzione {name}")
+        out.append({"name": name, "grams": _clean_grams(portion["grams"])})
+    if len(out) > MAX_PORTIONS:
+        raise NutritionError(f"Un alimento può avere al massimo {MAX_PORTIONS} porzioni")
+    return out
+
+
 def totals(items: list[dict]) -> dict:
     """Somma dei nutrienti. `missing`: per i nutrienti facoltativi, gli alimenti che non li indicano (la somma è un minimo)."""
     result = {key: 0.0 for key in NUTRIENTS}
@@ -115,7 +131,8 @@ def totals(items: list[dict]) -> dict:
 
 def _food_dict(row) -> dict:
     return {"id": row[0], "name": row[1], "usual_grams": row[2], "source": row[3], "barcode": row[4],
-            "values": dict(zip(NUTRIENTS, row[5:]))}
+            "portions": default_portions(row[3]) if row[5] is None else json.loads(row[5]),
+            "values": dict(zip(NUTRIENTS, row[6:]))}
 
 
 def _name_taken(conn, table: str, user_id: int, name: str, except_id: int | None) -> bool:
@@ -134,14 +151,17 @@ def list_foods(user_id: int) -> list[dict]:
 
 
 def save_food(user_id: int, name: str, values: dict, food_id: int | None = None, source: str | None = None,
-              barcode: str | None = None) -> dict:
+              barcode: str | None = None, portions: list[dict] | None = None) -> dict:
     """Crea un alimento, o aggiorna quello indicato (la provenienza si scrive solo alla creazione).
-    source: "swiss:<id>" (banca dati svizzera), "off" (Open Food Facts) o None (scritto a mano)."""
+    source: "swiss:<id>" o "usda:<id>" (banche dati), "off" (Open Food Facts) o None (scritto a mano).
+    portions: pesi per pezzo, [{name, grams}]; None = lascia quelli che ci sono."""
     name, values = _clean_name(name, "dell'alimento"), _clean_values(values)
-    if source is not None and not re.fullmatch(r"off|swiss:\d{1,7}", source):
+    if source is not None and not re.fullmatch(r"off|(swiss|usda):\d{1,7}", source):
         raise NutritionError("Provenienza non valida")
     if barcode is not None and not re.fullmatch(r"\d{8}|\d{13}", barcode):
         raise NutritionError("Codice a barre non valido")
+    if portions is not None:
+        portions = _clean_portions(portions)
     with get_connection() as conn:
         if _name_taken(conn, "foods", user_id, name, food_id):
             raise NutritionError(f"Hai già un alimento che si chiama {name}")
@@ -158,6 +178,11 @@ def save_food(user_id: int, name: str, values: dict, food_id: int | None = None,
         ).rowcount == 0:
             raise NotFound("Alimento non trovato")
         row = conn.execute(f"{_FOOD_SELECT} WHERE id = ? AND user_id = ?", (food_id, user_id)).fetchone()
+        if portions is not None:
+            # Uguali a quelle proposte: resta NULL, così seguono gli aggiornamenti della banca dati
+            text = None if portions == default_portions(row[3]) else json.dumps(portions, ensure_ascii=False)
+            conn.execute("UPDATE foods SET portions = ? WHERE id = ? AND user_id = ?", (text, food_id, user_id))
+            row = (*row[:5], text, *row[6:])
     return _food_dict(row)
 
 
@@ -367,7 +392,7 @@ def export_nutrition(user_id: int) -> dict:
             "SELECT day FROM food_days WHERE user_id = ? AND complete = 1 ORDER BY day", (user_id,)
         ).fetchall()
     return {
-        "foods_per_100g": [{"name": f["name"], "source": f["source"], "barcode": f["barcode"], **f["values"]} for f in foods],
+        "foods_per_100g": [{"name": f["name"], "source": f["source"], "barcode": f["barcode"], "portions": f["portions"], **f["values"]} for f in foods],
         "meals": [{"name": m["name"], "items": [{"food": names[i["food_id"]], "grams": i["grams"]} for i in m["items"]]}
                   for m in list_meals(user_id)],
         "diary": [{"date": e[0], "meal": e[1], "name": e[2],
