@@ -203,7 +203,37 @@ def init_db():
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 day TEXT NOT NULL,
                 complete INTEGER NOT NULL DEFAULT 0,
+                steps INTEGER,
                 PRIMARY KEY (user_id, day)
+            );
+        """)
+
+        # --- Obiettivo alimentare (src/goals.py). end_day NULL = in corso, al massimo uno per utente ----
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS body_profiles (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                sex TEXT NOT NULL,
+                birth_date TEXT NOT NULL,
+                height_cm REAL NOT NULL,
+                daily_steps INTEGER NOT NULL,
+                consent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS nutrition_goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                maintenance INTEGER NOT NULL,
+                delta INTEGER NOT NULL,
+                protein INTEGER NOT NULL,
+                fat INTEGER NOT NULL,
+                custom_macros INTEGER NOT NULL DEFAULT 0,
+                start_day TEXT NOT NULL,
+                start_weight REAL NOT NULL,
+                target_weight REAL,
+                end_day TEXT,
+                end_weight REAL
             );
         """)
 
@@ -226,6 +256,11 @@ def init_db():
         # Nome facoltativo, usato solo per il saluto nella schermata iniziale
         if "display_name" not in user_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
+
+        # Passi del giorno, facoltativi
+        cursor.execute("PRAGMA table_info(food_days)")
+        if "steps" not in [col[1] for col in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE food_days ADD COLUMN steps INTEGER")
 
         # Scheda tolta dal giro: da quando (UTC). NULL = attiva
         cursor.execute("PRAGMA table_info(routines)")
@@ -251,6 +286,7 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_meals_user ON meals(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_meal_items_food ON meal_items(food_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_food_entries_user ON food_entries(user_id, day)")
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_goals_active ON nutrition_goals(user_id) WHERE end_day IS NULL")
 
 
 # ---------------------------------------------------------------------------

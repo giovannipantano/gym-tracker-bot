@@ -6,6 +6,7 @@ import sqlite3
 from src.auth import new_token
 from src.config import SESSION_DAYS
 from src.database import get_connection
+from src.goals import delete_goals, export_goals
 from src.nutrition import delete_nutrition, export_nutrition
 from src.routines import list_routines
 
@@ -221,6 +222,7 @@ def delete_user(user_id: int) -> bool:
         cursor.execute("DELETE FROM body_weights WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM exercise_goals WHERE user_id = ?", (user_id,))
         delete_nutrition(conn, user_id)
+        delete_goals(conn, user_id)
         cursor.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM email_tokens WHERE user_id = ?", (user_id,))
         cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
@@ -284,7 +286,7 @@ def export_user_data(user_id: int) -> dict:
             {"date": r[0], "weight_kg": r[1]}
             for r in body_rows
         ],
-        "nutrition": export_nutrition(user_id),
+        "nutrition": {**export_nutrition(user_id), **export_goals(user_id)},
     }
 
 
