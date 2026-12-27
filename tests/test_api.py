@@ -703,3 +703,22 @@ def test_goal_endpoints_and_isolation(client, logged):
     assert client.get("/api/nutrition/goal", headers=logged).json()["goal"]["delta"] == -200
     assert client.delete("/api/nutrition/goal?day=2026-01-06", headers=logged).json()["previous"]["kind"] == "cut"
     assert client.delete("/api/nutrition/profile", headers=logged).json()["profile"] is None
+
+
+def test_food_search_and_barcode_endpoints(client, logged, monkeypatch):
+    from src import food_search
+    assert client.get("/api/nutrition/search?q=riso").status_code == 401
+    assert client.get("/api/nutrition/barcode/3017620422003").status_code == 401
+    assert client.get("/api/nutrition/search?q=riso", headers=logged).json()[0]["values"]["kcal"] == 350
+    monkeypatch.setattr(food_search, "_fetch", lambda code: None)
+    assert client.get("/api/nutrition/barcode/3017620422003", headers=logged).status_code == 404
+    assert client.get("/api/nutrition/barcode/123", headers=logged).status_code == 422
+
+    def broken(code):
+        raise TimeoutError()
+    monkeypatch.setattr(food_search, "_fetch", broken)
+    assert client.get("/api/nutrition/barcode/96385074", headers=logged).status_code == 503
+    values = {"kcal": 350, "protein": 7, "carbs": 78, "fat": 0.6}
+    food = client.post("/api/nutrition/foods", headers=logged,
+                       json={"name": "Riso", "values": values, "source": "off", "barcode": "96385074"}).json()
+    assert client.get("/api/nutrition/barcode/96385074", headers=logged).json()["food_id"] == food["id"]

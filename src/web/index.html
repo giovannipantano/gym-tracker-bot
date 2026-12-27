@@ -232,6 +232,11 @@
     .fd-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
     .fd-choice { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 74px; padding: 0 16px; border-radius: 20px; background: var(--surface-2); text-align: left; border: 2px solid transparent; }
     .fd-choice[aria-pressed="true"] { border-color: var(--fg); }
+    .fd-way { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; border-radius: 20px; background: var(--surface); color: var(--fg); font-size: 14px; font-weight: 600; }
+    .fd-camera { position: relative; height: min(440px, 52vh); border-radius: 28px; overflow: hidden; background: #1A1C1F; }
+    .fd-camera video { width: 100%; height: 100%; object-fit: cover; }
+    .fd-camera::after { content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 130px; transform: translateY(-50%); border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+    .fd-camera p { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1; text-align: center; color: #fff; font-size: 15px; font-weight: 600; }
     .fd-icon { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 
     /* Finestre che salgono dal basso */
@@ -703,6 +708,8 @@
         <div id="food-setup" class="hidden space-y-4"></div>
         <div id="food-meal" class="hidden space-y-4"></div>
         <div id="food-edit" class="hidden space-y-4"></div>
+        <div id="food-find" class="hidden space-y-4"></div>
+        <div id="food-scan" class="hidden space-y-4"></div>
       </section>
 
       <!-- ==================== TAB 5: ACCOUNT ==================== -->
@@ -1012,7 +1019,10 @@
         <div class="flex justify-between items-center"><h3 id="fa-title" class="text-lg font-bold"></h3>
           <button type="button" class="link" style="min-height:44px; font-size:15px" onclick="closeModal('food-add-modal')">Chiudi</button></div>
         <div id="fa-tabs" class="seg flex p-1 rounded-2xl text-xs"></div>
-        <input id="fa-search" class="field" type="search" autocomplete="off" placeholder="Cerca" aria-label="Cerca" oninput="renderFoodAdd()" />
+        <div class="flex gap-2">
+          <input id="fa-search" class="field" style="min-width:0" type="search" autocomplete="off" placeholder="Cerca" aria-label="Cerca" oninput="renderFoodAdd()" />
+          <button type="button" id="fa-scan" class="btn-secondary shrink-0 flex items-center justify-center" style="width:52px; padding:0" onclick="openScan()" aria-label="Scansiona un codice a barre"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.5 9v6M16 9v6"/></svg></button>
+        </div>
         <div id="fa-list" class="fd-list no-scrollbar"></div>
         <button type="button" id="fa-new" class="btn-primary" onclick="newFromFoodAdd()"></button>
       </div>
@@ -3688,12 +3698,13 @@
     let macroDraft = null;       // { protein, fat } come testo
 
     function resetFood() {
+      stopScan();
       foodDay = foodData = library = foodSlot = mealDraft = foodDraft = gramsSheet = null;
       openSlots = new Set(); foodAddTab = "meals"; foodPicking = false; foodBusy = false;
       goalData = macroDraft = null; maintOpen = false;
       $("food-steps").value = "";
       ["food-steps-box", "acc-profile"].forEach(id => $(id).classList.add("hidden"));
-      ["food-goal", "food-setup", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
+      ["food-goal", "food-setup", "food-find", "food-scan", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
       $("food-card").innerHTML = skeleton(230);
       $("food-done").classList.add("hidden");
     }
@@ -4098,24 +4109,26 @@
     }
     function setFoodAddTab(tab) { foodAddTab = tab; $("fa-search").value = ""; renderFoodAdd(); $("fa-list").scrollTop = 0; }
     function renderFoodAdd() {
-      const meals = foodAddTab === "meals", words = $("fa-search").value.toLowerCase().split(/\s+/).filter(Boolean);
+      const meals = foodAddTab === "meals", typed = $("fa-search").value.trim(), words = typed.toLowerCase().split(/\s+/).filter(Boolean);
       $("fa-tabs").classList.toggle("hidden", foodPicking);
       $("fa-tabs").innerHTML = segmentedHtml([{ value: "meals", label: "Pasti" }, { value: "foods", label: "Alimenti" }], foodAddTab, "setFoodAddTab");
       $("fa-new").textContent = meals ? "Nuovo pasto" : "Nuovo alimento";
       const all = meals ? library.meals : library.foods;
       const list = all.filter(x => !hiddenItems.has(`${meals ? "meal" : "fooditem"}:${x.id}`) && words.every(w => x.name.toLowerCase().includes(w)));
-      $("fa-search").classList.toggle("hidden", all.length < 6);
+      $("fa-search").classList.toggle("hidden", meals && all.length < 6);
+      $("fa-scan").classList.toggle("hidden", meals);
       $("fa-list").innerHTML = list.map(x => {
         const t = meals ? sumFood(mealItems(x)) : x.values;
         return `<div class="fd-item"><button type="button" onclick="${meals ? "addMeal" : "openFoodGrams"}(${Number(x.id)})">
             <span class="min-w-0"><span class="block font-semibold text-fg truncate" style="font-size:15px">${esc(x.name)}</span><span class="block text-muted" style="font-size:13px">${macroShort(t)}</span></span>
             <span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${fmtNum(Math.round(t.kcal))} kcal</span>${meals ? "" : `<span class="text-muted block" style="font-size:12px">per 100 g</span>`}</span></button>
           <button type="button" class="fd-icon" style="margin-right:-8px" onclick="${meals ? "openMeal" : "openFood"}(${Number(x.id)})" aria-label="Modifica ${esc(x.name)}"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19zM14.5 6.5l3 3"/></svg></button></div>`;
-      }).join("") || `<p class="text-sm text-muted" style="padding:14px 0">${words.length ? "Nessun risultato." : meals ? (library.foods.length
+      }).join("") || `<p class="text-sm text-muted" style="padding:14px 0">${words.length ? (meals ? "Nessun risultato." : "Non è ancora nella tua lista.") : meals ? (library.foods.length
         ? "Un pasto è un insieme di alimenti con i loro grammi: lo prepari una volta e poi lo aggiungi con un tocco."
-        : "Prima aggiungi gli alimenti che mangi di solito, poi li unisci in un pasto.") : "Copia i valori dall'etichetta: servono una volta sola."}</p>`;
+        : "Prima aggiungi gli alimenti che mangi di solito, poi li unisci in un pasto.") : "Qui trovi gli alimenti che hai già usato. Aggiungi il primo: lo cerchi per nome o con il codice a barre."}</p>`;
+      if (!meals && words.length) $("fa-list").innerHTML += `<button type="button" class="btn-secondary w-full" style="margin-top:8px" onclick="openFind($('fa-search').value)">Cerca «${esc(typed)}» tra tutti gli alimenti</button>`;
     }
-    function newFromFoodAdd() { if (foodAddTab === "meals") openMeal(null); else openFood(null); }
+    function newFromFoodAdd() { if (foodAddTab === "meals") openMeal(null); else openFind($("fa-search").value); }
 
     const saveEntry = guard(async (body, name) => {
       if (foodBusy) return;
@@ -4209,9 +4222,10 @@
     }
 
     // ---- Pagine: pasto e alimento ----
-    function showFoodPage(page, motion) {   // main | meal | edit | goal | setup
+    function showFoodPage(page, motion) {   // main | meal | edit | goal | setup | find | scan
       hideToast();
-      ["main", "meal", "edit", "goal", "setup"].forEach(p => $(`food-${p}`).classList.toggle("hidden", p !== page));
+      stopScan();
+      ["main", "meal", "edit", "goal", "setup", "find", "scan"].forEach(p => $(`food-${p}`).classList.toggle("hidden", p !== page));
       if (motion) playIn($(`food-${page}`), motion);
       window.scrollTo(0, 0);
     }
@@ -4280,19 +4294,188 @@
       });
     }
 
-    const foodState = () => JSON.stringify([...$("food-edit").querySelectorAll("input")].map(i => i.value));
-    function openFood(id) {
-      const food = id === null ? null : foodById(id), from = foodPicking ? "meal" : "main";
+    // ---- Nuovo alimento: codice a barre, ricerca per nome o a mano ----
+    let findQuery = "", findResults = [], findTimer = null;
+    function openFind(text = "") {
       closeModal("food-add-modal");
-      foodDraft = { id, from };
+      findQuery = text.trim();
+      findResults = [];
+      const icon = (d) => `<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
+      $("food-find").innerHTML = `
+        <button type="button" class="back" onclick="leaveFind()">‹ ${foodPicking ? "Pasto" : "Alimentazione"}</button>
+        <h2 class="text-2xl font-bold tracking-tight text-fg">Nuovo alimento</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="fd-way" onclick="openScan()">${icon("M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M13.5 9v6M16 9v6")}Codice a barre</button>
+          <button type="button" class="fd-way" onclick="openFood(null)">${icon("M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19zM14.5 6.5l3 3")}A mano</button>
+        </div>
+        <input id="ff-search" class="field" type="search" autocomplete="off" maxlength="80" placeholder="Cerca: riso, pollo, zucchine…" aria-label="Cerca un alimento semplice" value="${esc(findQuery)}" oninput="typeFind(this.value)" />
+        <div id="ff-list"></div>
+        <p class="text-muted" style="font-size:12px">Alimenti semplici: ${FOOD_SOURCES.swiss}. Prodotti confezionati: Open Food Facts, licenza ODbL.</p>`;
+      showFoodPage("find", "in-next");
+      if (findQuery) runFind(); else { renderFind(); $("ff-search").focus(); }
+    }
+    function leaveFind() { showFoodPage(foodPicking ? "meal" : "main", "in-back"); }
+    function typeFind(text) { findQuery = text.trim(); clearTimeout(findTimer); findTimer = setTimeout(runFind, 180); }
+    const runFind = guard(async () => {
+      const query = findQuery;
+      const found = query.length < 2 ? [] : await api(`/api/nutrition/search?q=${encodeURIComponent(query)}`);
+      if (query !== findQuery) return;   // intanto si è scritto altro
+      findResults = found;
+      renderFind();
+    });
+    function renderFind() {
+      const list = $("ff-list");
+      if (!list) return;
+      const mine = new Map(library.foods.filter(f => f.source).map(f => [f.source, f.id]));
+      list.innerHTML = findResults.length ? `<div class="tile" style="border-radius:28px; padding:4px 16px">${findResults.map((x, i) => {
+        const cooked = x.state === "cotto", own = mine.has(x.source);
+        return `<button type="button" onclick="pickFound(${i})" class="w-full flex justify-between items-center gap-3 text-left ${i ? "border-t border-soft" : ""}" style="min-height:64px; padding:8px 0">
+          <span class="min-w-0"><span class="block font-semibold text-fg" style="font-size:15px; line-height:1.3">${esc(x.name)}</span>
+            <span class="block text-muted" style="font-size:13px; margin-top:2px">${x.state ? `<b style="color:${cooked ? "var(--warn)" : "var(--fg)"}">${x.state}</b> · ` : ""}${own ? "già nella tua lista" : esc(x.synonyms || x.category)}</span></span>
+          <span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${fmtNum(x.values.kcal)} kcal</span><span class="text-muted block" style="font-size:12px">per 100 g</span></span></button>`;
+      }).join("")}</div>` : `<p class="text-sm text-muted">${findQuery.length > 1 ? "Nessun risultato. Prova con una parola più semplice, oppure inseriscilo a mano." : "Pesa a crudo? Scegli la voce «crudo» o «secco»: da cotti pasta e riso hanno circa un terzo delle calorie."}</p>`;
+    }
+    function pickFound(i) {
+      const x = findResults[i], own = library.foods.find(f => f.source === x.source);
+      if (own) return backToList(own.id);
+      openFood(null, { name: x.name, values: x.values, source: x.source, back: "find" });
+    }
+    // Un alimento che l'utente ha già: si torna all'elenco e si chiedono subito i grammi
+    function backToList(id) {
+      showFoodPage(foodPicking ? "meal" : "main", "in-back");
+      foodAddTab = "foods";
+      openFoodAdd(null, foodPicking);
+      openFoodGrams(id);
+    }
+
+    // ---- Codice a barre ----
+    // Android legge i codici da solo (BarcodeDetector); iPhone no, quindi si carica una libreria (circa 1 MB, solo quando serve).
+    const ZXING = `/static/vendor/zxing/reader.js?v=3.1.9`, ZXING_WASM = `/static/vendor/zxing/zxing_reader.wasm?v=3.1.9`;
+    let scanStream = null, scanRun = 0, scanReader = null;
+    function stopScan() {
+      scanRun++;
+      if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+      const video = $("fc-video");
+      if (video) video.srcObject = null;
+    }
+    async function getReader() {
+      if (scanReader) return scanReader;
+      if ("BarcodeDetector" in window) {
+        const formats = await BarcodeDetector.getSupportedFormats().catch(() => []);
+        if (formats.includes("ean_13")) {
+          const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a"].filter(x => formats.includes(x)) });
+          return scanReader = async (video) => (await detector.detect(video)).map(x => x.rawValue);
+        }
+      }
+      if (!window.ZXingWASM) await new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = ZXING; s.onload = resolve; s.onerror = () => { s.remove(); reject(new Error("Non riesco a caricare il lettore: controlla la connessione.")); };
+        document.head.appendChild(s);
+      });
+      await ZXingWASM.prepareZXingModule({ overrides: { locateFile: () => ZXING_WASM }, fireImmediately: true });
+      const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+      return scanReader = async (video) => {
+        const scale = Math.min(1, 1280 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const found = await ZXingWASM.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), { formats: ["EAN13", "EAN8", "UPCA"], tryHarder: true, maxNumberOfSymbols: 1 });
+        return found.filter(x => x.isValid).map(x => x.text);
+      };
+    }
+    async function openScan() {
+      closeModal("food-add-modal");
+      $("food-scan").innerHTML = `
+        <button type="button" class="back" onclick="leaveFind()">‹ ${foodPicking ? "Pasto" : "Alimentazione"}</button>
+        <h2 class="text-2xl font-bold tracking-tight text-fg">Codice a barre</h2>
+        <div id="fc-box" class="fd-camera" onclick="if (!scanStream && !foodBusy) openScan()"><video id="fc-video" playsinline muted autoplay></video><p id="fc-text" role="status">Apro la fotocamera…</p></div>
+        <form class="flex gap-2" onsubmit="event.preventDefault(); useBarcode($('fc-code').value);">
+          <input id="fc-code" class="field" style="min-width:0" type="text" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="Oppure scrivi le cifre" aria-label="Cifre del codice a barre" />
+          <button type="submit" class="btn-secondary shrink-0">Cerca</button>
+        </form>
+        <button type="button" class="link w-full" style="min-height:44px; font-size:15px" onclick="openFind()">Cerca per nome</button>`;
+      showFoodPage("scan", "in-next");
+      const run = scanRun, say = (text) => { if (run === scanRun) $("fc-text").textContent = text; };
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no-camera");
+        const [stream, read] = await Promise.all([
+          navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } })
+            .then(s => { if (run !== scanRun) s.getTracks().forEach(t => t.stop()); else scanStream = s; return s; }),
+          getReader()]);
+        if (run !== scanRun) return;
+        const video = $("fc-video");
+        video.srcObject = stream;
+        await video.play();
+        say("Inquadra il codice a barre");
+        while (run === scanRun) {
+          if (video.videoWidth) {
+            const codes = await read(video).catch(() => []);
+            if (run !== scanRun) return;
+            if (codes.length) {
+              if (navigator.vibrate) navigator.vibrate(60);
+              return await useBarcode(codes[0]);
+            }
+          }
+          await new Promise(resolve => setTimeout(resolve, 120));
+        }
+      } catch (e) {
+        if (run !== scanRun) return;
+        if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+        say(e.name === "NotAllowedError" ? "Non ho il permesso di usare la fotocamera. Attivalo nelle impostazioni del telefono, oppure scrivi le cifre."
+          : /lettore/.test(e.message) ? e.message : "Fotocamera non disponibile: scrivi le cifre sotto il codice.");
+      }
+    }
+    const useBarcode = guard(async (text) => {
+      const code = String(text).replace(/\D/g, "");
+      if (!code) return toast("Scrivi le cifre del codice.");
+      if (foodBusy) return;
+      foodBusy = true;
+      stopScan();
+      const run = scanRun, open = () => run === scanRun && !$("food-scan").classList.contains("hidden");
+      $("fc-text").textContent = "Cerco il prodotto…";
+      try {
+        const res = await fetchBarcode(code);
+        if (!open()) return;
+        if (res.food_id) return backToList(res.food_id);
+        const back = foodPicking ? "meal" : "main";
+        if (res.missing) return openFood(null, { barcode: res.code, back, note: "Questo prodotto non è nell'archivio: copia i valori dall'etichetta. La prossima volta il codice lo riconosce." });
+        const gaps = NEEDED.some(key => res.values[key] === null);
+        openFood(null, { name: res.name, values: res.values, source: "off", barcode: res.code, back,
+          note: gaps ? "Mancano alcuni valori: completali guardando l'etichetta." : "I dati li inseriscono volontari: confrontali con l'etichetta." });
+      } catch (e) {
+        if (open()) $("fc-text").textContent = "Tocca qui per riprovare, oppure scrivi le cifre.";
+        throw e;
+      } finally { foodBusy = false; }
+    });
+    async function fetchBarcode(code) {
+      try { return await api(`/api/nutrition/barcode/${code}`); }
+      catch (e) { if (e.status === 404) return { missing: true, code: code.length === 12 ? `0${code}` : code }; throw e; }
+    }
+    // App in secondo piano: la fotocamera si spegne, e si riaccende al ritorno
+    let scanPaused = false;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { scanPaused = !!scanStream; stopScan(); }
+      else if (scanPaused && currentTab === "food" && !$("food-scan").classList.contains("hidden")) openScan();
+    });
+
+    const foodState = () => JSON.stringify([...$("food-edit").querySelectorAll("input")].map(i => i.value));
+    // found: valori già trovati (banca dati o codice a barre) da controllare prima di salvare
+    const FOOD_SOURCES = { swiss: "Banca dati svizzera dei valori nutritivi (USAV)", off: "Open Food Facts" };
+    const sourceName = (x) => x && x.source ? FOOD_SOURCES[x.source.split(":")[0]] : "";
+    function openFood(id, found = null) {
+      const saved = id === null ? null : foodById(id), food = saved || found, from = foodPicking ? "meal" : "main";
+      closeModal("food-add-modal");
+      foodDraft = { id, from, back: found ? found.back : id === null ? "find" : from, source: found && found.source || null, barcode: found && found.barcode || null };
+      const origin = [sourceName(food), food && food.barcode ? `codice ${food.barcode}` : ""].filter(Boolean).join(", ");
       const field = ([key, label, unit]) => `<label class="fd-value ${label.startsWith("di cui") ? "text-muted" : "text-fg"}"><span ${label.startsWith("di cui") ? 'style="padding-left:14px"' : ""}>${label}</span>
-        <input id="fv-${key}" class="num" type="text" inputmode="decimal" maxlength="8" autocomplete="off" value="${esc(food ? inputNum(food.values[key]) : "")}" placeholder="${NEEDED.includes(key) ? "0" : "–"}" oninput="checkFood()" />
+        <input id="fv-${key}" class="num" type="text" inputmode="decimal" maxlength="8" autocomplete="off" value="${esc(food && food.values ? inputNum(food.values[key]) : "")}" placeholder="–" oninput="checkFood()" />
         <span class="text-muted" style="font-size:13px; padding-left:6px">${unit}</span></label>`;
-      const minerals = food && MINERALS.some(key => food.values[key] !== null);
+      const minerals = food && food.values && MINERALS.some(key => food.values[key] !== null);
       $("food-edit").innerHTML = `
-        <button type="button" class="back" onclick="leaveFood()">‹ ${from === "meal" ? "Pasto" : "Alimentazione"}</button>
-        <h2 class="text-2xl font-bold tracking-tight text-fg">${food ? "Modifica alimento" : "Nuovo alimento"}</h2>
-        <input id="fe-name" class="field font-semibold" maxlength="80" autocomplete="off" placeholder="Nome dell'alimento" aria-label="Nome dell'alimento" value="${esc(food ? food.name : "")}" />
+        <button type="button" class="back" onclick="leaveFood()">‹ ${foodDraft.back === "find" ? "Nuovo alimento" : from === "meal" ? "Pasto" : "Alimentazione"}</button>
+        <div><h2 class="text-2xl font-bold tracking-tight text-fg">${saved ? "Modifica alimento" : found && found.values ? "Controlla i valori" : "Nuovo alimento"}</h2>
+          ${origin ? `<p class="text-sm text-muted" style="margin-top:2px">${esc(origin)}</p>` : ""}</div>
+        ${found && found.note ? `<p class="text-sm text-fg-2">${esc(found.note)}</p>` : ""}
+        <input id="fe-name" class="field font-semibold" maxlength="80" autocomplete="off" placeholder="Nome dell'alimento" aria-label="Nome dell'alimento" value="${esc(food && food.name || "")}" />
         <div class="tile" style="border-radius:28px; padding:12px 16px 6px">
           <div class="font-semibold text-muted" style="font-size:13px; padding-bottom:6px">Per 100 g</div>
           ${FOOD_FIELDS.filter(([key]) => !MINERALS.includes(key)).map(field).join("")}
@@ -4300,8 +4483,9 @@
         </div>
         <p id="fe-warn" class="hidden text-sm font-semibold text-warn" role="alert">Le calorie non tornano con proteine, carboidrati e grassi. Ricontrolla.</p>
         <button type="button" class="btn-primary" style="min-height:54px" onclick="saveFood()">Salva alimento</button>
-        ${food ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteFood()">Elimina alimento</button>` : ""}`;
+        ${saved ? `<button type="button" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteFood()">Elimina alimento</button>` : ""}`;
       foodDraft.start = foodState();
+      checkFood();
       showFoodPage("edit", "in-next");
     }
     // Avvisa se le calorie sono lontane da quelle calcolate (4 per grammo di proteine e carboidrati, 9 di grassi, 2 di fibre). Non blocca: l'alcol, per esempio, fa eccezione.
@@ -4312,10 +4496,10 @@
     }
     async function leaveFood() {
       if (foodState() !== foodDraft.start && !await leaveAnyway()) return;
-      showFoodPage(foodDraft.from, "in-back");
+      showFoodPage(foodDraft.back, "in-back");
     }
     const saveFood = guard(async () => {
-      const { id, from } = foodDraft, name = $("fe-name").value.trim(), values = {};
+      const { id, from, source, barcode } = foodDraft, name = $("fe-name").value.trim(), values = {};
       if (!name) return toast("Scrivi il nome dell'alimento.");
       for (const [key, label] of FOOD_FIELDS) {
         values[key] = parseNum($(`fv-${key}`).value);
@@ -4325,7 +4509,7 @@
       if (foodBusy) return;
       foodBusy = true;
       try {
-        const saved = await api(id === null ? "/api/nutrition/foods" : `/api/nutrition/foods/${id}`, { method: id === null ? "POST" : "PUT", body: JSON.stringify({ name, values }) });
+        const saved = await api(id === null ? "/api/nutrition/foods" : `/api/nutrition/foods/${id}`, { method: id === null ? "POST" : "PUT", body: JSON.stringify(id === null ? { name, values, source, barcode } : { name, values }) });
         library.foods = id === null ? [saved, ...library.foods] : library.foods.map(f => f.id === id ? saved : f);
         if (from === "meal") {   // il pasto in modifica usa subito i valori corretti
           mealDraft.items.forEach(i => { if (i.food_id === saved.id) Object.assign(i, { name: saved.name, values: saved.values }); });
@@ -4528,6 +4712,7 @@
       const inWorkout = (t) => t === "workout" || t === "routines";
       const sameTop = inWorkout(currentTab) && inWorkout(tab) && !activeData.active && $("routine-page").classList.contains("hidden");
       currentTab = tab;
+      stopScan();
       ["workout", "history", "stats", "routines", "food", "account"].forEach(t => $(`tab-${t}`).classList.add("hidden"));
       ["workout", "history", "stats", "food", "account"].forEach(t => {
         const on = t === tab || (t === "workout" && tab === "routines");

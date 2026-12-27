@@ -1,0 +1,196 @@
+"""Da dove arrivano i valori di un alimento nuovo.
+
+- Alimenti semplici: Banca dati svizzera dei valori nutritivi, un file nel progetto (src/data/swiss_foods.json).
+- Prodotti confezionati: Open Food Facts, cercati con il codice a barre. Le risposte si conservano nella tabella
+  barcode_products, che contiene SOLO dati di Open Food Facts (licenza ODbL): non va mai mescolata con la banca dati svizzera.
+"""
+import json
+import logging
+import re
+import unicodedata
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+
+from src import config
+from src.auth import RateLimiter
+from src.database import get_connection
+from src.nutrition import NUTRIENTS, NotFound, NutritionError
+
+logger = logging.getLogger(__name__)
+SWISS_FILE = Path(__file__).resolve().parent / "data" / "swiss_foods.json"
+MAX_RESULTS = 30
+
+# --- Alimenti semplici -------------------------------------------------------
+
+_SKIP = {"di", "d", "del", "della", "dei", "delle", "al", "all", "alla", "allo", "ai", "alle", "a", "da", "in", "con", "e", "il", "lo", "la", "i", "gli", "le", "l"}
+_ALIASES = {"evo": "oliva", "extravergine": "oliva", "evoo": "oliva", "macinato": "macinata", "tritato": "tritata", "gamberetti": "gambero"}
+_COOKED = re.compile(r"\b(cott[oaie]|arrostit[oaie]|arrosto|bollit[oaie]|al vapore|stufat[oaie]|brasat[oaie]|grigliat[oaie]|fritt[oaie])\b", re.I)
+_RAW = re.compile(r"\b(crud[oaie]|secc[oa]|secchi|secche)\b", re.I)
+
+
+def _words(text: str) -> list[str]:
+    plain = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", plain)
+
+
+def _stem(word: str) -> str:
+    """«pesca» e «pesche», «patata» e «patate» diventano uguali."""
+    return re.sub(r"h?[aeio]+$", "", word) if len(word) > 3 else word
+
+
+def _state(name: str) -> str | None:
+    cooked, raw = _COOKED.search(name), _RAW.search(name)
+    return "cotto" if cooked else ("secco" if raw.group()[0] in "sS" else "crudo") if raw else None
+
+
+@lru_cache(maxsize=1)
+def _swiss() -> list[dict]:
+    data = json.loads(SWISS_FILE.read_text(encoding="utf-8"))
+    foods = []
+    for food_id, name, synonyms, category, values in data["foods"]:
+        by_key = dict(zip(data["columns"], values))
+        foods.append({
+            "source": f"swiss:{food_id}", "name": name, "synonyms": synonyms.replace(";", ", "), "category": category, "state": _state(name),
+            "values": {key: by_key[key] for key in NUTRIENTS}, "_name": _words(name), "_more": _words(synonyms),
+        })
+    return foods
+
+
+def search_foods(text: str) -> list[dict]:
+    """Tutte le parole devono esserci. Prima i nomi che iniziano con quello che si cerca, poi i più corti."""
+    query = [_ALIASES.get(w, w) for w in _words(text) if w not in _SKIP]
+    if not query or len("".join(query)) < 2:
+        return []
+    found = []
+    for food in _swiss():
+        penalty = 0
+        for word in query:
+            stem = _stem(word)
+            for tokens, cost in ((food["_name"], 0), (food["_more"], 1)):
+                if any(_stem(t) == stem for t in tokens):
+                    penalty += cost
+                    break
+                if any(t.startswith(word) for t in tokens):
+                    penalty += cost + 2
+                    break
+            else:
+                break
+        else:
+            first = _stem(food["_name"][0])
+            starts = min((i for i, w in enumerate(query) if first == _stem(w)), default=len(query))
+            found.append(((penalty, starts, len(food["name"])), food))
+    found.sort(key=lambda item: item[0])
+    return [{k: v for k, v in food.items() if k[0] != "_"} for _, food in found[:MAX_RESULTS]]
+
+
+# --- Codice a barre ----------------------------------------------------------
+
+OFF_URL = "https://world.openfoodfacts.org/api/v3.6/product/{code}?fields=product_name,product_name_it,brands,nutrition.aggregated_set"
+OFF_TIMEOUT = 8
+KEEP_FOUND, KEEP_MISSING = timedelta(days=60), timedelta(days=1)
+_off_limit = RateLimiter(max_attempts=14, window_seconds=60)       # Open Food Facts ne ammette 15 al minuto per indirizzo
+
+_OFF_KEYS = {"kcal": "energy-kcal", "protein": "proteins", "carbs": "carbohydrates", "sugars": "sugars", "fat": "fat",
+             "saturated": "saturated-fat", "fiber": "fiber", "salt": "salt", "iron": "iron", "calcium": "calcium",
+             "potassium": "potassium", "vitamin_c": "vitamin-c"}
+_MILLIGRAMS = {"iron", "calcium", "potassium", "vitamin_c"}
+_TO_GRAMS = {"g": 1, "mg": 1e-3, "µg": 1e-6, "μg": 1e-6, "mcg": 1e-6}
+
+
+class Unavailable(NutritionError):
+    """Open Food Facts non risponde, o si è chiesto troppo in fretta."""
+
+
+def clean_barcode(code: str) -> str:
+    code = re.sub(r"\D", "", str(code or ""))
+    if len(code) == 12:
+        code = "0" + code                     # UPC-A americano: è un EAN-13 che inizia per zero
+    digits = [int(c) for c in code]
+    if len(code) not in (8, 13) or (sum(d * (3 if i % 2 else 1) for i, d in enumerate(reversed(digits)))) % 10:
+        raise NutritionError("Codice non valido: ricontrolla le cifre")
+    if len(code) == 13 and code[0] == "2":
+        raise NutritionError("È un codice interno del supermercato (prodotti pesati al banco): cerca l'alimento per nome")
+    return code
+
+
+def _fetch(code: str) -> dict | None:
+    """La risposta di Open Food Facts; None se il prodotto non c'è."""
+    request = urllib.request.Request(OFF_URL.format(code=code), headers={
+        "User-Agent": f"GymTracker/1.0 ({config.BASE_URL})", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=OFF_TIMEOUT) as response:
+            return json.loads(response.read(2_000_000))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def _parse(reply: dict | None) -> dict | None:
+    product = (reply or {}).get("product")
+    if not isinstance(product, dict):
+        return None
+    name = " ".join(str(product.get("product_name_it") or product.get("product_name") or "").split())
+    brand = " ".join(str(product.get("brands") or "").split(",")[0].split())
+    if brand and brand.casefold() not in name.casefold():
+        name = f"{name} {brand}".strip()
+    facts = (product.get("nutrition") or {}).get("aggregated_set") or {}
+    nutrients = facts.get("nutrients") if facts.get("per") in ("100g", "100ml") else None
+
+    def read(key: str, unit: dict) -> float | None:
+        item = (nutrients or {}).get(key)
+        # I valori stimati dagli ingredienti non sono quelli dell'etichetta: meglio lasciarli vuoti
+        if not isinstance(item, dict) or item.get("modifier") == "~" or item.get("source") == "estimate":
+            return None
+        value, factor = item.get("value", item.get("value_computed")), unit.get(item.get("unit"))
+        return round(float(value) * factor, 2) if isinstance(value, (int, float)) and factor and value >= 0 else None
+
+    values = {}
+    for ours, theirs in _OFF_KEYS.items():
+        scale = 1000 if ours in _MILLIGRAMS else 1
+        values[ours] = read(theirs, {"kcal": 1}) if ours == "kcal" else read(theirs, {u: f * scale for u, f in _TO_GRAMS.items()})
+    if values["kcal"] is None:
+        kj = {"kJ": 1 / 4.184, "kj": 1 / 4.184}
+        values["kcal"] = read("energy-kj", kj)
+    if values["kcal"] is not None:
+        values["kcal"] = round(values["kcal"])
+    if not name and not any(v is not None for v in values.values()):
+        return None
+    return {"name": name[:80], "values": values}
+
+
+def lookup_barcode(user_id: int, code: str) -> dict:
+    """{"food_id"} se l'utente ha già quel prodotto; altrimenti nome e valori da controllare. NotFound se non si trova."""
+    code = clean_barcode(code)
+    now = datetime.now(timezone.utc)
+    with get_connection() as conn:
+        own = conn.execute("SELECT id FROM foods WHERE user_id = ? AND barcode = ? ORDER BY id DESC", (user_id, code)).fetchone()
+        saved = conn.execute("SELECT data, fetched_at FROM barcode_products WHERE code = ?", (code,)).fetchone()
+    if own:
+        return {"code": code, "food_id": own[0]}
+    product, known = (json.loads(saved[0]), True) if saved else (None, False)
+    age = now - datetime.fromisoformat(saved[1]) if saved else None
+    if not known or age > (KEEP_FOUND if product else KEEP_MISSING):
+        wait = _off_limit.blocked("off")
+        try:
+            if wait:
+                raise Unavailable(f"Troppi codici in poco tempo: riprova tra {wait} secondi")
+            _off_limit.add("off")
+            product = _parse(_fetch(code))
+        except (Unavailable, OSError, ValueError) as e:       # OSError comprende rete assente, tempo scaduto e risposte 5xx
+            if not known:
+                logger.warning("Open Food Facts non disponibile: %s", type(e).__name__)
+                raise e if isinstance(e, Unavailable) else Unavailable("Open Food Facts non risponde: riprova tra poco, oppure inserisci i valori a mano")
+        else:
+            with get_connection() as conn:
+                conn.execute(
+                    """INSERT INTO barcode_products (code, data, fetched_at) VALUES (?, ?, ?)
+                       ON CONFLICT (code) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at""",
+                    (code, json.dumps(product, ensure_ascii=False), now.isoformat())
+                )
+    if not product:
+        raise NotFound("Prodotto non trovato")
+    return {"code": code, "source": "off", **product}
