@@ -95,6 +95,15 @@ def search_foods(text: str) -> list[dict]:
     return [{k: v for k, v in food.items() if k[0] != "_"} for _, food in found[:MAX_RESULTS]]
 
 
+# Alimenti comuni e semplici, proposti in «Per finire la giornata» a chi non ne ha di adatti nella sua lista
+_BASICS = ("swiss:22", "swiss:417", "swiss:290", "swiss:800", "swiss:427", "swiss:823", "swiss:591", "swiss:273")
+
+
+def basic_foods() -> list[dict]:
+    by_source = {food["source"]: food for food in _foods()}
+    return [{key: by_source[source][key] for key in ("source", "name", "values", "portions")} for source in _BASICS]
+
+
 # --- Codice a barre ----------------------------------------------------------
 
 OFF_URL = "https://world.openfoodfacts.org/api/v3.6/product/{code}?fields=product_name,product_name_it,brands,nutrition.aggregated_set"

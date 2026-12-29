@@ -189,3 +189,14 @@ def test_export_and_account_deletion(pantry, make_user):
             assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (uid,)).fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM meal_items").fetchone()[0] == 0
     assert len(n.list_foods(other)) == 1
+
+
+def test_habits_are_the_median_of_the_diary_including_meals(pantry, make_user):
+    uid, rice, chicken, meal = pantry
+    today = date.today()
+    for ago, grams in ((3, 60), (2, 80), (200, 500)):        # 200 giorni fa non conta più
+        n.add_entry(uid, (today - timedelta(days=ago)).isoformat(), "lunch", food_id=rice["id"], grams=grams)
+    n.add_entry(uid, today.isoformat(), "lunch", meal_id=meal["id"])                       # riso 90 g, pollo 180 g
+    assert n.food_habits(uid) == {rice["id"]: {"grams": 80, "day": today.isoformat()},
+                                  chicken["id"]: {"grams": 180, "day": today.isoformat()}}
+    assert n.food_habits(make_user()) == {}

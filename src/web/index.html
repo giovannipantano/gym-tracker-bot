@@ -733,6 +733,7 @@
             </div>
           </div>
           <div id="food-card" class="card" style="margin-top:8px"></div>
+          <div id="food-tips" class="hidden"></div>
           <div id="food-slots" class="space-y-2"></div>
           <div class="flex gap-2">
             <label id="food-steps-box" class="hidden tile flex-1 flex items-center justify-between font-semibold" style="border-radius:16px; min-height:50px; padding:0 14px; font-size:15px">Passi
@@ -1093,6 +1094,7 @@
         <h3 id="fg-title" class="text-lg font-bold"></h3>
         <div id="fg-rows"></div>
         <div id="fg-pieces" class="hidden space-y-3"></div>
+        <div id="fg-tip" class="hidden fd-pieces"></div>
         <div id="fg-total" class="space-y-3"></div>
         <div class="flex gap-2">
           <button type="button" class="btn-secondary flex-1" onclick="closeModal('food-grams-modal')">Annulla</button>
@@ -1100,6 +1102,21 @@
         </div>
         <button type="button" id="fg-delete" class="w-full text-sm font-semibold text-danger" style="min-height:44px" onclick="deleteOpenEntry()">Elimina dal giorno</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: PER FINIRE LA GIORNATA ==================== -->
+  <div id="tips-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="tp-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-3">
+        <div class="flex justify-between items-center"><h3 id="tp-title" class="text-lg font-bold">Per finire la giornata</h3>
+          <button type="button" class="link" style="min-height:44px; font-size:15px" onclick="closeModal('tips-modal')">Chiudi</button></div>
+        <div id="tp-rows"></div>
+        <div id="tp-total" class="border-t border-soft" style="padding-top:12px"></div>
+        <div id="tp-slot" class="seg flex p-1 rounded-2xl text-xs"></div>
+        <button type="button" id="tp-save" class="btn-primary" style="min-height:54px" onclick="saveTips()"></button>
+      </div>
     </div>
   </div>
 
@@ -1275,7 +1292,7 @@
 
     // ============================ Finestre dal basso ============================
     // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
-    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "goal-pick-modal", "workout-list-modal", "rest-modal", "export-modal", "message-modal"];
+    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "tips-modal", "goal-pick-modal", "workout-list-modal", "rest-modal", "export-modal", "message-modal"];
     const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
       .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
     const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
@@ -3865,7 +3882,7 @@
     const MICRO_LABELS = { sugars: "Zuccheri", saturated: "Saturi" };
     let foodDay = null;          // giorno mostrato (AAAA-MM-GG)
     let foodData = null;         // { day, complete, entries, week }
-    let library = null;          // { foods, meals }
+    let library = null;          // { foods, meals, habits, basics }
     let openSlots = new Set();   // momenti della giornata aperti
     let foodSlot = null;         // dove si sta aggiungendo
     let foodAddTab = "meals";    // meals | foods
@@ -3883,10 +3900,10 @@
       stopScan();
       foodDay = foodData = library = foodSlot = mealDraft = foodDraft = gramsSheet = null;
       openSlots = new Set(); foodAddTab = "meals"; foodPicking = false; foodBusy = false;
-      goalData = macroDraft = null; maintOpen = false;
+      goalData = macroDraft = null; maintOpen = false; tips = newTips();
       $("food-steps").value = "";
       ["food-steps-box", "acc-profile"].forEach(id => $(id).classList.add("hidden"));
-      ["fg-pieces", "food-goal", "food-setup", "food-find", "food-scan", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
+      ["food-tips", "tp-rows", "tp-total", "fg-tip", "fg-pieces", "food-goal", "food-setup", "food-find", "food-scan", "acc-profile", "gp-choices", "mm-rows", "food-slots", "food-meal", "food-edit", "fa-list", "fg-rows", "fg-total"].forEach(id => { $(id).innerHTML = ""; });
       $("food-card").innerHTML = skeleton(230);
       $("food-done").classList.add("hidden");
     }
@@ -3923,7 +3940,7 @@
     const loadFood = guard(async () => {
       const day = foodDay;
       renderFoodDay();
-      if (!foodData || foodData.day !== day) { $("food-card").innerHTML = skeleton(230); $("food-slots").innerHTML = ""; $("food-done").classList.add("hidden"); }
+      if (!foodData || foodData.day !== day) { $("food-card").innerHTML = skeleton(230); $("food-slots").innerHTML = $("food-tips").innerHTML = ""; $("food-done").classList.add("hidden"); }
       await showFresh([dayPath(day), "/api/nutrition/library", "/api/nutrition/goal"], (data, lib, goal) => {
         library = lib;
         goalData = goal;
@@ -4003,6 +4020,7 @@
         </div>`;
       }).join("");
 
+      renderTipLine();
       const steps = $("food-steps");
       $("food-steps-box").classList.toggle("hidden", !goalData.profile);
       if (document.activeElement !== steps) steps.value = foodData.steps === null || foodData.steps === undefined ? "" : fmtNum(foodData.steps);
@@ -4333,6 +4351,191 @@
     });
     function addMeal(id) { saveEntry({ meal_id: id }, library.meals.find(m => m.id === id).name); }
 
+    // ---- Per finire la giornata: quali alimenti, e quanti grammi, coprono i macronutrienti che mancano ----
+    // Un alimento per ogni macronutriente, tra quelli dell'utente (prima gli usati di recente). Se non ce n'è uno adatto, uno della banca dati.
+    const TIP_MACROS = [["protein", "Proteine", "proteine", 4], ["carbs", "Carboidrati", "carboidrati", 4], ["fat", "Grassi", "grassi", 9]];
+    const TIP_USUAL = { protein: 35, carbs: 60, fat: 10 };    // grammi del macronutriente in una porzione, per chi non ha abitudini
+    const TIP_MOST = { protein: 70, carbs: 150, fat: 35 };    // mai di più da un solo alimento
+    const listText = (words) => words.join(", ").replace(/, ([^,]*)$/, " e $1");
+    const newTips = () => ({ pick: {}, lock: {}, open: null, slot: "dinner" });
+    let tips = newTips();        // pick: alimento scelto, lock: grammi scelti a mano, per macronutriente
+
+    function foodLeft() {
+      const goal = foodData.goal, t = sumFood(shownEntries().flatMap(e => e.items));
+      return Object.fromEntries(NEEDED.map(key => [key, goal[key] - t[key]]));
+    }
+    // Il macronutriente per cui si sceglie un alimento; null = misto, oppure troppo leggero (verdure, latte)
+    function mainMacro(v) {
+      const total = v.protein * 4 + v.carbs * 4 + v.fat * 9;
+      return v.protein >= 8 && v.protein * 4 >= total * .33 ? "protein" : v.carbs >= 10 && v.carbs * 4 >= total * .5 ? "carbs" : v.fat >= 10 && v.fat * 9 >= total * .5 ? "fat" : null;
+    }
+    const tipKey = (f) => f.id ? `f${f.id}` : f.source;
+    // Porzione solita, passo e massimo. Uova e frutta vanno a pezzi interi, il resto di 5 o 10 g
+    function tipSize(f, key) {
+      const habit = (library.habits || {})[f.id], portions = (f.portions || []).filter(p => p.grams >= 40), middle = portions[portions.length > 2 ? 1 : 0];
+      const usual = habit ? habit.grams : middle ? middle.grams : TIP_USUAL[key] / f.values[key] * 100;
+      const whole = habit ? portions.find(p => Number.isInteger(round1(usual / p.grams))) : middle;
+      const step = whole ? whole.grams : usual > 100 ? 10 : 5;
+      return { habit, piece: whole || null, step, max: Math.max(step, Math.min(usual * 2, TIP_MOST[key] / f.values[key] * 100)) };
+    }
+    // Quanto serve di un solo alimento per finire il suo macronutriente. fits: non fa superare grassi, carboidrati o calorie
+    function tipAlone(f, key, left) {
+      const size = tipSize(f, key), want = Math.max(0, left[key]) / f.values[key] * 100;
+      const grams = round1(Math.min(Math.floor(size.max / size.step + .001), Math.round(want / size.step)) * size.step), gives = (k) => f.values[k] * grams / 100;
+      return { grams, gives: gives(key), fits: grams > 0 && gives("kcal") <= left.kcal + 60 && gives(key) <= left[key] + 10 && ["carbs", "fat"].every(k => k === key || gives(k) <= Math.max(0, left[k]) + 5) };
+    }
+    function tipChoices(key, left) {
+      const day = (f) => ((library.habits || {})[f.id] || {}).day || "";
+      const good = (list) => list.filter(f => mainMacro(f.values) === key && tipAlone(f, key, left).fits);
+      const own = good(library.foods.filter(f => !hiddenItems.has(`fooditem:${f.id}`))).sort((a, b) => day(b).localeCompare(day(a)));
+      if (own.length) return own.slice(0, 6);
+      const names = new Set(library.foods.map(f => f.name.toLowerCase()));
+      return good((library.basics || []).filter(f => !names.has(f.name.toLowerCase())));
+    }
+    function tipPlan() {
+      const left = foodLeft(), rows = [];
+      TIP_MACROS.forEach(([key]) => {
+        if (left[key] <= 3) return;
+        const choices = tipChoices(key, left), covers = (f) => tipAlone(f, key, left).gives;
+        const food = choices.find(f => tipKey(f) === tips.pick[key]) || choices.find(f => covers(f) >= left[key] * .7) || [...choices].sort((a, b) => covers(b) - covers(a))[0];
+        if (food) rows.push({ key, food, choices, size: tipSize(food, key) });
+      });
+      // Si provano tutte le combinazioni di grammi «pratici»: vince la più vicina a quello che manca, contando in calorie
+      const grids = rows.map(({ key, size }) => key in tips.lock ? [tips.lock[key]] : Array.from({ length: Math.floor(size.max / size.step + .001) + 1 }, (_, i) => round1(i * size.step)));
+      let best = [], cost = Infinity;
+      const walk = (i, kcal, p, c, f, grams) => {
+        if (i < rows.length) {
+          const v = rows[i].food.values;
+          for (const g of grids[i]) walk(i + 1, kcal + v.kcal * g / 100, p + v.protein * g / 100, c + v.carbs * g / 100, f + v.fat * g / 100, [...grams, g]);
+          return;
+        }
+        const dp = (p - left.protein) * 4, dc = (c - left.carbs) * 4, df = (f - left.fat) * 9, over = Math.max(0, kcal - left.kcal);
+        const now = dp * dp + dc * dc + df * df * (df > 0 ? 2 : 1) + over * over * .6;
+        if (now < cost) { cost = now; best = grams; }
+      };
+      walk(0, 0, 0, 0, 0, []);
+      rows.forEach((row, i) => { row.grams = best[i]; });
+      return { left, rows: rows.filter(r => r.grams > 0 || r.key in tips.lock || tips.open === r.key) };
+    }
+    const tipItems = (rows) => rows.map(r => ({ name: r.food.name, values: r.food.values, grams: r.grams }));
+
+    // La riga nella pagina del giorno: solo oggi, con un obiettivo e se la giornata non è già completa
+    function renderTipLine() {
+      const el = $("food-tips"), sheetOpen = !$("tips-modal").classList.contains("hidden");
+      let html = "";
+      if (foodData.goal && !foodData.complete && foodDay === todayLocal()) {
+        if (!sheetOpen) { tips.lock = {}; tips.open = null; }
+        const left = foodLeft(), missing = TIP_MACROS.filter(([key]) => left[key] > 10);
+        const note = (text) => `<div class="tile font-semibold" style="border-radius:20px; padding:14px 16px; font-size:15px">${text}</div>`;
+        if (!missing.length) html = left.kcal >= -100 ? note(`<span class="text-good">✓</span> Ci sei, non serve altro`) : "";
+        else if (left.kcal < 60) html = note(`Calorie al completo. Mancano ancora ${listText(missing.map(([key, , name]) => `${fmtNum(Math.round(left[key]))} g di ${name}`))}.`);
+        else {
+          const { rows } = tipPlan();
+          if (rows.length) html = `<button type="button" onclick="openTips()" class="w-full flex justify-between items-center gap-3 text-left bg-surface-2 text-fg" style="min-height:66px; border-radius:20px; padding:10px 16px">
+            <span class="min-w-0"><span class="block font-bold">Per finire la giornata</span><span class="block text-fg-2" style="font-size:14px; line-height:1.35; margin-top:2px">${rows.map(r => `${esc(r.food.name.split(",")[0])} ${fmtNum(r.grams)} g`).join(" · ")}</span></span>
+            <span class="text-muted" style="font-size:18px" aria-hidden="true">›</span></button>`;
+        }
+      }
+      el.innerHTML = html;
+      el.classList.toggle("hidden", !html);
+      if (sheetOpen) { if (html.includes("openTips")) renderTips(); else closeModal("tips-modal"); }
+    }
+    function openTips() {
+      const hour = new Date().getHours(), from = hour < 11 ? 0 : hour < 15 ? 1 : hour < 18 ? 2 : 3;
+      const free = SLOTS.slice(from).find(([slot]) => !shownEntries().some(e => e.slot === slot));
+      Object.assign(tips, { lock: {}, open: null, slot: free ? free[0] : "dinner" });
+      renderTips();
+      openSheet("tips-modal");
+    }
+    function renderTips() {
+      const { left, rows } = tipPlan(), goal = foodData.goal, add = sumFood(tipItems(rows));
+      const fromBank = rows.filter(r => !r.food.id).map(r => TIP_MACROS.find(m => m[0] === r.key)[2]);
+      $("tp-rows").innerHTML = (fromBank.length ? `<p class="bg-surface-2 text-fg-2" style="font-size:14px; line-height:1.4; border-radius:16px; padding:10px 14px; margin-bottom:12px">Nella tua lista non c'è un alimento adatto per ${listText(fromBank)}: te ne propongo ${fromBank.length > 1 ? "alcuni" : "uno"} dalla banca dati.</p>` : "")
+        + rows.map(({ key, food, choices, size, grams }) => {
+          const count = size.piece ? round1(grams / size.piece.grams) : 0;
+          const sub = [count && Number.isInteger(count) ? `${count} × ${esc(size.piece.name)}` : "", key in tips.lock ? "scelto da te" : !food.id ? "dalla banca dati" : size.habit ? `di solito ${fmtNum(size.habit.grams)} g` : ""].filter(Boolean).join(" · ");
+          return `<div class="border-t border-soft">
+            <div class="flex items-center" style="gap:6px; min-height:68px; padding:6px 0">
+              <button type="button" class="flex-1 min-w-0 text-left" style="min-height:52px" onclick="toggleTip('${key}')" aria-expanded="${tips.open === key}" aria-label="Cambia ${esc(food.name)}">
+                <span class="block font-semibold text-fg" style="font-size:15px; line-height:1.25">${esc(food.name)} <span class="text-muted" aria-hidden="true">${tips.open === key ? "▴" : "▾"}</span></span>
+                <span class="block text-muted" style="font-size:13px; margin-top:2px">${sub}</span></button>
+              <button type="button" class="fd-step num" style="width:44px; height:46px; border-radius:15px" onclick="stepTip('${key}', -1)" ${grams <= 0 ? "disabled" : ""} aria-label="Meno ${esc(food.name)}">−</button>
+              <span class="num font-bold text-center shrink-0" style="width:62px; font-size:23px; white-space:nowrap">${fmtNum(grams)} g</span>
+              <button type="button" class="fd-step num" style="width:44px; height:46px; border-radius:15px" onclick="stepTip('${key}', 1)" aria-label="Più ${esc(food.name)}">+</button></div>
+            ${tips.open === key ? `<div class="fd-pieces" style="justify-content:flex-start; padding-bottom:12px">${choices.map((f, i) => `<button type="button" class="fd-piece" onclick="pickTip('${key}', ${i})" aria-pressed="${f === food}">${esc(f.name)}</button>`).join("")}</div>` : ""}</div>`;
+        }).join("");
+      $("tp-total").innerHTML = `<div class="flex justify-between items-center"><span class="font-semibold" style="font-size:15px">Così arrivi a</span>
+          <span class="num font-bold" style="font-size:24px">${fmtNum(Math.round(goal.kcal - left.kcal + add.kcal))}<span class="text-muted font-semibold" style="font-size:16px"> di ${fmtNum(goal.kcal)} kcal</span></span></div>
+        <div class="fd-three" style="gap:14px; text-align:left; margin-top:8px">${TIP_MACROS.map(([key, label]) => {
+          const had = goal[key] - left[key], part = (n) => Math.max(0, Math.min(100, n / Math.max(1, goal[key]) * 100)), first = part(had);
+          return `<div><div class="text-muted" style="font-size:13px">${label}</div><div class="num font-bold" style="font-size:22px; line-height:1.2; white-space:nowrap">${fmtNum(Math.round(had + add[key]))}<span class="text-muted font-semibold" style="font-size:14px"> / ${fmtNum(goal[key])} g</span></div>
+            <div class="fd-track" style="height:6px; margin-top:6px; display:flex"><div style="border-radius:0; background:var(--faint); width:${first}%"></div><div style="border-radius:0; width:${Math.min(100 - first, part(add[key]))}%"></div></div></div>`;
+        }).join("")}</div>`;
+      $("tp-slot").innerHTML = segmentedHtml(SLOTS.map(([value, label]) => ({ value, label })), tips.slot, "setTipSlot");
+      $("tp-save").textContent = `Aggiungi a ${slotName(tips.slot)}`;
+      $("tp-save").disabled = !rows.some(r => r.grams > 0);
+    }
+    function setTipSlot(slot) { tips.slot = slot; renderTips(); }
+    function toggleTip(key) { tips.open = tips.open === key ? null : key; renderTips(); }
+    function pickTip(key, i) {
+      tips.pick[key] = tipKey(tipPlan().rows.find(r => r.key === key).choices[i]);
+      delete tips.lock[key];
+      renderTips();
+    }
+    // I grammi cambiati a mano restano; gli altri alimenti si ricalcolano
+    function stepTip(key, by) {
+      const { size, grams } = tipPlan().rows.find(r => r.key === key);
+      tips.lock[key] = round1(Math.max(0, Math.min(2000, grams + by * size.step)));
+      renderTips();
+    }
+    const saveTips = guard(async () => {
+      if (foodBusy) return;
+      foodBusy = true;
+      const { rows } = tipPlan(), day = foodDay, slot = tips.slot, ids = [];
+      let data = null, failed = null;
+      try {
+        for (const { food, grams } of rows.filter(r => r.grams > 0)) {
+          let used = food;
+          if (!food.id) {   // dalla banca dati: entra nella lista dell'utente
+            used = await post("/api/nutrition/foods", { name: food.name, values: food.values, portions: food.portions, source: food.source });
+            library.foods = [used, ...library.foods];
+          }
+          const res = await post("/api/nutrition/entries", { day, slot, food_id: used.id, grams });
+          ids.push(res.id);
+          data = res.day;
+          used.usual_grams = grams;
+          library.foods = [used, ...library.foods.filter(f => f !== used)];
+        }
+      } catch (e) { failed = e; } finally { foodBusy = false; }
+      if (!data) { if (failed) throw failed; return; }
+      tips = newTips();
+      closeModal("tips-modal");
+      keepFood(data);
+      toast(failed ? `Aggiunta solo una parte: ${failed.message}` : `${plural(ids.length, "alimento", "alimenti")} in ${slotName(slot)}`, failed ? "error" : "ok", { label: "Annulla", run: guard(async () => {
+        for (const id of ids) {
+          await api(`/api/nutrition/entries/${id}`, { method: "DELETE" });
+          if (foodData && foodData.day === day) keepFood({ ...foodData, entries: foodData.entries.filter(e => e.id !== id) });
+        }
+      }) });
+    });
+
+    // Nella finestra dei grammi: la quantità che finisce il macronutriente principale dell'alimento
+    function renderGramsTip() {
+      const el = $("fg-tip"), s = gramsSheet, item = s.items[0];
+      let html = "";
+      if (s.kind === "add" && foodData && foodData.goal) {
+        const food = foodById(item.food_id), key = mainMacro(food.values), left = foodLeft();
+        const alone = key && left[key] > 3 ? tipAlone(food, key, left) : null;
+        if (alone && alone.fits) {
+          const after = left[key] - alone.gives, name = { protein: "le proteine", carbs: "i carboidrati", fat: "i grassi" }[key];
+          html = `<button type="button" class="fd-piece" onclick="useGramsTip(${alone.grams})" aria-pressed="${gramsOf(item) === alone.grams}">${after <= Math.max(5, left[key] * .1) ? `Finisce ${name}` : `Copre ${fmtNum(Math.round(alone.gives))} g di ${TIP_MACROS.find(m => m[0] === key)[2]} su ${fmtNum(Math.round(left[key]))}`}<span>${fmtNum(alone.grams)} g</span></button>`;
+        }
+      }
+      el.innerHTML = html;
+      el.classList.toggle("hidden", !html);
+    }
+    function useGramsTip(grams) { gramsSheet.items[0].grams = grams; findPiece(); renderGrams(); }
+
     // ---- Grammi: di un alimento da aggiungere, o di una voce già nel diario ----
     const gramsRowHtml = (item, i, handler) => `<div class="fd-row"><div class="min-w-0"><div class="font-semibold text-fg truncate" style="font-size:15px">${esc(item.name)}</div>
         <div class="text-muted" style="font-size:13px" data-kcal="${i}">${fmtNum(Math.round(sumFood([item]).kcal))} kcal</div></div>
@@ -4395,6 +4598,7 @@
         ? `<label class="fd-grams" style="width:170px; margin:0 auto; border-radius:20px; padding:0 18px 0 0; font-size:20px"><input class="num" style="min-height:84px; font-size:50px" type="text" inputmode="decimal" maxlength="6" value="${esc(inputNum(items[0].grams))}" oninput="setSheetGrams(0, this.value)" onfocus="this.select()" aria-label="Grammi" />g</label>`
         : items.map((item, i) => gramsRowHtml(item, i, "setSheetGrams")).join("");
       renderPieces();
+      renderGramsTip();
       renderGramsTotal();
     }
     function renderGramsTotal() { const t = sumFood(gramsSheet.items); $("fg-total").innerHTML = kcalHtml(t) + macrosHtml(t); }
@@ -4403,7 +4607,7 @@
       const { items } = gramsSheet;
       if (text === null) { items.splice(i, 1); if (items.length === 1) { gramsSheet.portions = []; } renderGrams(); return; }
       items[i].grams = text;
-      if (items.length === 1) { findPiece(); renderPieces(); }
+      if (items.length === 1) { findPiece(); renderPieces(); renderGramsTip(); }
       updateRowKcal("fg-rows", items[i], i);
       renderGramsTotal();
     }
