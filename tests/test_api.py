@@ -669,7 +669,9 @@ def test_nutrition_endpoints_and_isolation(client, logged):
     assert client.delete(f"/api/nutrition/foods/{food['id']}", headers=logged).status_code == 422       # usato nel pasto
 
     other = auth(register(client, "altro@example.com").json()["token"])
-    assert client.get("/api/nutrition/library", headers=other).json() == {"foods": [], "meals": []}
+    library = client.get("/api/nutrition/library", headers=other).json()
+    assert (library["foods"], library["meals"], library["habits"]) == ([], [], {})
+    assert all(food["values"]["kcal"] and "id" not in food for food in library["basics"])
     assert client.get("/api/nutrition/day?day=2026-01-05", headers=other).json()["entries"] == []
     body = {"name": "Mio", "values": values}
     assert client.put(f"/api/nutrition/foods/{food['id']}", headers=other, json=body).status_code == 404

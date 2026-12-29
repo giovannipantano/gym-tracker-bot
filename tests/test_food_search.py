@@ -194,3 +194,11 @@ def test_new_columns_added_to_previous_version(make_user):
     init_db()
     food = n.list_foods(uid)[0]
     assert (food["name"], food["source"], food["barcode"], food["values"]["kcal"]) == ("Riso", None, None, 350)
+
+
+def test_basic_foods_can_be_saved_and_cover_every_macro(make_user):
+    uid, basics = make_user(), fs.basic_foods()
+    for food in basics:
+        n.save_food(uid, food["name"], food["values"], source=food["source"], portions=food["portions"])
+    for macro in ("protein", "carbs", "fat"):
+        assert sum(food["values"][macro] >= 20 for food in basics) >= 2

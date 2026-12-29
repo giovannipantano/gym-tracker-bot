@@ -7,6 +7,7 @@ None = valore non indicato (è diverso da 0): vale per tutto tranne calorie, pro
 import json
 import math
 import re
+import statistics
 from datetime import date, datetime, timedelta, timezone
 
 from src.database import get_connection
@@ -23,6 +24,7 @@ MAX_MEAL_ITEMS = 40
 MAX_ENTRIES_PER_DAY = 100
 MAX_GRAMS = 5000
 MAX_PORTIONS = 8
+HABIT_DAYS = 90
 MAX_KCAL = 950            # l'olio, il più calorico, sta intorno a 900
 EARLIEST_DATE = date(2000, 1, 1)
 
@@ -148,6 +150,23 @@ def list_foods(user_id: int) -> list[dict]:
             f"{_FOOD_SELECT} WHERE user_id = ? ORDER BY last_used IS NULL, last_used DESC, name COLLATE NOCASE", (user_id,)
         ).fetchall()
     return [_food_dict(r) for r in rows]
+
+
+def food_habits(user_id: int) -> dict[int, dict]:
+    """Quanto se ne mangia di solito (la mediana) e l'ultima volta, dal diario degli ultimi 90 giorni, pasti compresi.
+    Il diario conserva i nomi: un alimento rinominato riparte da zero."""
+    since = (datetime.now(timezone.utc).date() - timedelta(days=HABIT_DAYS)).isoformat()
+    with get_connection() as conn:
+        ids = {r[1].casefold(): r[0] for r in conn.execute("SELECT id, name FROM foods WHERE user_id = ?", (user_id,)).fetchall()}
+        rows = conn.execute("SELECT items, day FROM food_entries WHERE user_id = ? AND day >= ? ORDER BY day, id", (user_id, since)).fetchall()
+    grams, last = {}, {}
+    for items, day in rows:
+        for item in json.loads(items):
+            food_id = ids.get(item["name"].casefold())
+            if food_id is not None:
+                grams.setdefault(food_id, []).append(item["grams"])
+                last[food_id] = day
+    return {food_id: {"grams": round(statistics.median(values), 1), "day": last[food_id]} for food_id, values in grams.items()}
 
 
 def save_food(user_id: int, name: str, values: dict, food_id: int | None = None, source: str | None = None,

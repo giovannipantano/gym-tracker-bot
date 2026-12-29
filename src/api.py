@@ -950,7 +950,8 @@ def api_end_goal(day: str = Query(max_length=10), user: dict = Depends(get_curre
 
 @app.get("/api/nutrition/library")
 def api_nutrition_library(user: dict = Depends(get_current_user)):
-    return {"foods": food_store.list_foods(user["id"]), "meals": food_store.list_meals(user["id"])}
+    return {"foods": food_store.list_foods(user["id"]), "meals": food_store.list_meals(user["id"]),
+            "habits": food_store.food_habits(user["id"]), "basics": food_search.basic_foods()}
 
 
 @app.get("/api/nutrition/search")
