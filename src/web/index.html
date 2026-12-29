@@ -174,6 +174,30 @@
     .scrolled #aw-nav { background: var(--bg); }
     .in-workout #install-banner { display: none; }
 
+    /* Recupero tra le serie: prende il posto della riga in alto e resta visibile scorrendo */
+    .rest { position: sticky; top: calc(64px + env(safe-area-inset-top)); z-index: 25; display: flex; align-items: center; gap: 6px; height: 44px; padding-right: 1px;
+            border-radius: 22px; overflow: hidden; background: var(--surface-2); color: var(--fg); touch-action: manipulation; }
+    .rest.hidden { display: none; }
+    .rest > * { position: relative; }
+    .rest-fill { position: absolute; inset: 0; background: var(--mid); transform-origin: left; }
+    @supports (color: color-mix(in oklab, red, blue)) {
+      .rest { background: color-mix(in srgb, var(--day) 18%, var(--bg)); }
+      .rest-fill { background: color-mix(in srgb, var(--day) 35%, var(--bg)); }
+      html.has-day .rest-fill { background: color-mix(in srgb, var(--day) 50%, var(--bg)); }
+    }
+    .rest-time { flex: 1; min-width: 0; height: 44px; padding-left: 18px; display: flex; align-items: center; gap: 10px; text-align: left; }
+    .rest-time .num { font-size: 28px; line-height: 1; font-weight: 700; }
+    .rest-time span:last-child { font-size: 14px; font-weight: 600; }
+    .rest-step { flex: none; height: 42px; min-width: 42px; padding: 0 11px; border-radius: 21px; background: rgba(0,0,0,.28); font-size: 18px; font-weight: 600;
+                 display: flex; align-items: center; justify-content: center; }
+    html[data-theme="light"] .rest-step { background: rgba(255,255,255,.6); }
+    .rest-over, .rest-over .rest-fill { background: var(--day) !important; color: var(--on-day); }
+    .rest-over .rest-step { background: transparent !important; }
+    .rest-over .rest-adjust { display: none; }
+    .rest-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .rest-options .aw-chip { height: 58px; font-size: 25px; font-weight: 700; }
+    @media (max-width: 360px) { .rest:not(.rest-over) .rest-time span:last-child { display: none; } }
+
     /* Testata di ogni schermata: stessa altezza ovunque, così i titoli non saltano passando da una all'altra */
     .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -4px; }
     .page-head .link { font-size: 15px; min-height: 44px; flex: none; }
@@ -452,7 +476,14 @@
         <!-- Workout in corso: un esercizio alla volta -->
         <div id="active-workout-view" class="hidden space-y-3" style="margin-top:0">
 
-          <div class="flex justify-between items-center gap-3">
+          <div id="rest" class="rest hidden" style="margin-top:0">
+            <span id="rest-fill" class="rest-fill" style="position:absolute" aria-hidden="true"></span>
+            <button type="button" class="rest-time" onclick="openRest(rest && rest.exercise)"><span id="rest-time" class="num"></span><span id="rest-label" class="truncate"></span></button>
+            <button type="button" class="rest-step rest-adjust num" onclick="moveRest(-15)" aria-label="Togli 15 secondi">−15</button>
+            <button type="button" class="rest-step rest-adjust num" onclick="moveRest(15)" aria-label="Aggiungi 15 secondi">+15</button>
+            <button type="button" class="rest-step" style="padding:0" onclick="setRest(null)" aria-label="Chiudi il recupero"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+          </div>
+          <div id="aw-head" class="flex justify-between items-center gap-3" style="min-height:44px; margin-top:0">
             <div class="flex items-center gap-3 min-w-0">
               <span id="active-split-badge" class="text-base font-bold text-fg truncate"></span>
               <span id="active-timer" class="num text-muted shrink-0" style="font-size:20px; font-weight:600">00:00</span>
@@ -992,11 +1023,31 @@
           <datalist id="exercise-suggestions"></datalist>
           <button type="submit" class="btn-secondary shrink-0">Aggiungi</button>
         </form>
+        <button type="button" id="aw-rest" class="btn-secondary w-full flex justify-between items-center gap-2" onclick="closeModal('workout-list-modal'); openRest()"></button>
         <button type="button" id="aw-open-routine" class="btn-secondary w-full flex justify-between items-center gap-2" onclick="openRoutineFromWorkout()"></button>
         <div>
           <label class="label" for="workout-notes">Note sull'allenamento</label>
           <textarea id="workout-notes" class="field" rows="3" maxlength="1000" placeholder="Sonno, dolori, sensazioni…" onblur="saveActiveNotes()"></textarea>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE: RECUPERO TRA LE SERIE ==================== -->
+  <div id="rest-modal" class="hidden sheet" role="dialog" aria-modal="true">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
+        <div>
+          <h3 id="rest-title" class="text-lg font-bold" style="overflow-wrap:anywhere"></h3>
+          <p class="text-sm text-muted mt-1">Vale per questo esercizio, anche le prossime volte.</p>
+        </div>
+        <div id="rest-options" class="rest-options"></div>
+        <div class="flex justify-between items-center gap-3">
+          <span><span class="block text-base font-semibold text-fg">Parte da solo dopo ogni serie</span><span class="block text-xs text-muted">Per tutti gli esercizi</span></span>
+          <button type="button" id="rest-auto" class="switch" role="switch" aria-label="Parte da solo dopo ogni serie" onclick="toggleRestAuto()"><span></span></button>
+        </div>
+        <button type="button" class="btn-primary" onclick="closeModal('rest-modal')">Fatto</button>
       </div>
     </div>
   </div>
@@ -1224,7 +1275,7 @@
 
     // ============================ Finestre dal basso ============================
     // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
-    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "goal-pick-modal", "workout-list-modal", "export-modal", "message-modal"];
+    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "goal-pick-modal", "workout-list-modal", "rest-modal", "export-modal", "message-modal"];
     const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
       .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
     const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
@@ -1447,6 +1498,7 @@
       setIndex = {};
       historyData = null; historyWorkout = null; historyFilter = null;
       stopTimer();
+      setRest(null);
       resetFood();
       bodyWeights = [];
       personalData = null;
@@ -1602,6 +1654,119 @@
     function stopTimer() {
       if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
       timerStartMs = null;
+    }
+
+    // ============================ Recupero tra le serie ============================
+    // Conta l'ora in cui finisce, non i secondi passati: così il tempo è giusto anche se il telefono si blocca o l'app si chiude.
+    // Le durate restano su questo telefono, separate per account.
+    const REST_DEFAULT = 120, REST_CHOICES = [60, 90, 120, 150, 180, 240];
+    const REST_OVER_MAX = 600;     // dopo 10 minuti oltre la fine il recupero si chiude da solo
+    const REST_AWAKE_OVER = 60;    // un minuto dopo la fine lo schermo può di nuovo spegnersi
+    let rest = null;               // { workout, exercise, total, end }
+    let restInterval = null, restBefore = 0, restEditing = "", wakeLock = null, wakeWanted = false;
+    try { rest = JSON.parse(localStorage.getItem("gym_rest")); } catch (e) {}
+
+    const restKey = () => `gym_rest_prefs:${me ? me.id : ""}`;
+    function restPrefs() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(restKey())); } catch (e) {}
+      return { auto: true, times: {}, ...saved };
+    }
+    function saveRestPrefs(change) {
+      try { localStorage.setItem(restKey(), JSON.stringify({ ...restPrefs(), ...change })); } catch (e) {}
+    }
+    const restSeconds = (name) => restPrefs().times[exKey(name)] || REST_DEFAULT;
+    const restClock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const restLeft = () => Math.ceil((rest.end - Date.now()) / 1000);
+
+    function setRest(value) {
+      rest = value;
+      restBefore = rest ? restLeft() : 0;
+      try { if (rest) localStorage.setItem("gym_rest", JSON.stringify(rest)); else localStorage.removeItem("gym_rest"); } catch (e) {}
+      renderRest();
+    }
+    function startRest(name) {
+      if (!restPrefs().auto) return setRest(null);
+      const total = restSeconds(name);
+      setRest({ workout: activeData.id, exercise: name, total, end: Date.now() + total * 1000 });
+    }
+    function moveRest(seconds) {
+      if (!rest) return;
+      const left = Math.max(0, restLeft() + seconds);
+      setRest({ ...rest, total: Math.max(rest.total, left), end: Date.now() + left * 1000 });
+    }
+
+    function renderRest() {
+      if (rest && (restLeft() < -REST_OVER_MAX || (activeData.active && rest.workout !== activeData.id))) return setRest(null);
+      const on = !!rest && !!activeData.active;
+      $("rest").classList.toggle("hidden", !on);
+      $("aw-head").classList.toggle("hidden", on);
+      if (on && !restInterval) restInterval = setInterval(renderRest, 250);
+      if (!on && restInterval) { clearInterval(restInterval); restInterval = null; }
+      const left = on ? restLeft() : 0, over = left <= 0;
+      keepAwake(on && left > -REST_AWAKE_OVER);
+      if (!on) return;
+      const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+      setText("rest-time", (left < 0 ? "+" : "") + restClock(Math.abs(left)));
+      setText("rest-label", over ? "Tocca a te" : "recupero");
+      $("rest").classList.toggle("rest-over", over);
+      $("rest-fill").style.transform = `scaleX(${over ? 1 : Math.min(1, (rest.end - Date.now()) / 1000 / rest.total).toFixed(4)})`;
+      // Vibra (solo Android) se la fine arriva con l'app aperta, non se la si riapre a tempo già scaduto
+      if (over && restBefore > 0 && left > -3 && !document.hidden && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      restBefore = left;
+    }
+
+    // Schermo acceso durante il recupero, dove il telefono lo permette. Il blocco si perde quando l'app va in secondo piano.
+    async function keepAwake(wanted) {
+      if (wakeWanted === wanted) return;
+      wakeWanted = wanted;
+      if (!wanted) { if (wakeLock) wakeLock.release().catch(() => {}); wakeLock = null; return; }
+      if (!navigator.wakeLock || document.hidden) { wakeWanted = false; return; }
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        if (!wakeWanted || wakeLock) return lock.release().catch(() => {});
+        wakeLock = lock;
+        lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+      } catch (e) { /* batteria scarica o non permesso: il recupero va avanti lo stesso */ }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { wakeWanted = false; if (wakeLock) wakeLock.release().catch(() => {}); wakeLock = null; }
+      else if (rest) renderRest();
+    });
+
+    // ---- Durata del recupero ----
+    function openRest(name) {
+      restEditing = name || selectedExercise;
+      renderRestOptions();
+      openSheet("rest-modal");
+    }
+    function renderRestOptions() {
+      const seconds = restSeconds(restEditing);
+      $("rest-title").textContent = `Recupero per ${restEditing}`;
+      $("rest-options").innerHTML = REST_CHOICES.map(v =>
+        `<button type="button" onclick="pickRest(${v})" aria-pressed="${v === seconds}" class="aw-chip${v === seconds ? " aw-chip-on" : ""}">${restClock(v)}</button>`).join("");
+      $("rest-auto").setAttribute("aria-checked", restPrefs().auto);
+    }
+    function renderRestLink() {
+      const text = !restPrefs().auto ? "Recupero spento" : selectedExercise ? `Recupero per ${esc(selectedExercise)}: ${restClock(restSeconds(selectedExercise))}` : "";
+      $("aw-rest").classList.toggle("hidden", !selectedExercise);
+      $("aw-rest").innerHTML = `<span class="truncate">${text}</span><span class="text-brand" style="font-size:20px">›</span>`;
+    }
+    // Il recupero in corso si allunga o si accorcia, contando il tempo già passato
+    function pickRest(seconds) {
+      const before = restSeconds(restEditing);
+      saveRestPrefs({ times: { ...restPrefs().times, [exKey(restEditing)]: seconds } });
+      if (rest && exKey(rest.exercise) === exKey(restEditing)) {
+        const end = rest.end + (seconds - before) * 1000;
+        setRest({ ...rest, total: Math.max(seconds, Math.ceil((end - Date.now()) / 1000)), end });
+      }
+      renderRestOptions();
+    }
+    function toggleRestAuto() {
+      const auto = !restPrefs().auto;
+      saveRestPrefs({ auto });
+      if (!auto) setRest(null);
+      renderRestOptions();
     }
 
     // ============================ Tab Workout ============================
@@ -2030,6 +2195,7 @@
       if (!activeData.active) {
         renderWorkoutViews(currentTab);
         stopTimer();
+        renderRest();
         noView.classList.remove("hidden");
         actView.classList.add("hidden");
         loadHome();
@@ -2042,6 +2208,7 @@
       if (currentTab === "workout") setDayColor(Number.isInteger(colorIndex) ? ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length] : null);
       $("active-split-badge").textContent = activeData.split;
       startTimer(activeData.elapsed_seconds + (Date.now() - activeData.at) / 1000);
+      renderRest();
       const notesBox = $("workout-notes");
       if (document.activeElement !== notesBox) notesBox.value = activeData.notes || "";
 
@@ -2175,6 +2342,7 @@
     });
     function openWorkoutList() {
       renderWorkoutList();
+      renderRestLink();
       $("aw-open-routine").innerHTML = `<span class="truncate">${activeData.routine ? `Apri la scheda ${esc(activeData.routine.name)}` : "Apri le schede"}</span><span class="text-brand" style="font-size:20px">›</span>`;
       openSheet("workout-list-modal");
     }
@@ -2234,6 +2402,9 @@
       activeData.sets.push(temp);
       activeVersion++;
       drafts[s.key] = {};    // da qui il peso segue l'ultima serie salvata
+      const restWas = rest;
+      startRest(name);
+      const restNow = rest;
       if (document.activeElement) document.activeElement.blur();
       renderWorkoutTab();
 
@@ -2249,6 +2420,7 @@
           pendingSets = pendingSets.filter(p => p !== temp);
           activeVersion++;
           if (activeData.id === workoutId) {
+            if (restNow && rest && rest.end === restNow.end) setRest(restWas);   // la serie non c'è più: torna il recupero di prima
             activeData.sets = activeData.sets.filter(p => p !== temp);
             if (!Object.keys(drafts[s.key] || {}).length) drafts[s.key] = typed;
             renderWorkoutTab();
@@ -2260,12 +2432,15 @@
 
     function removeActiveSet(set) {
       const workoutId = activeData.id, index = activeData.sets.findIndex(s => s.id === set.id);
+      const latest = activeData.sets.every(s => s.id <= set.id);   // il recupero è quello di questa serie: se ne va con lei
+      let restWas = null;
       deleteWithUndo({
         key: `set:${set.id}`, message: `${formatSet(set)} eliminata`, path: `/api/sets/${set.id}`,
-        remove() { activeData.sets = activeData.sets.filter(s => s.id !== set.id); activeVersion++; renderWorkoutTab(); },
+        remove() { if (latest && rest) { restWas = rest; setRest(null); } activeData.sets = activeData.sets.filter(s => s.id !== set.id); activeVersion++; renderWorkoutTab(); },
         restore() {
           if (activeData.id !== workoutId || activeData.sets.some(s => s.id === set.id)) return;
           activeData.sets.splice(index, 0, set);
+          if (restWas && !rest) setRest(restWas);
           activeVersion++;
           renderWorkoutTab();
         },
@@ -2288,6 +2463,7 @@
       const ended = activeData.id, held = holdsWeights();
       await post("/api/workout/end");
       activeVersion++;
+      setRest(null);
       adoptActive({ active: false });
       selectedExercise = "";
       homeData = null;
