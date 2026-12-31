@@ -12,6 +12,7 @@ import math
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
+from src import goals, nutrition
 from src.body import list_weights
 from src.database import MAX_PLAUSIBLE_WORKOUT_SECONDS, get_connection
 from src.routines import list_routines
@@ -25,6 +26,7 @@ SUGGEST_AFTER = 3                 # volte dopo le quali un esercizio fuori sched
 FLAT_THRESHOLD = 0.01             # sotto l'1% di variazione l'andamento è «stabile»
 WEEKS = 12                        # settimane del grafico peso + allenamento
 STRENGTH_WINDOW_DAYS = 21         # finestra del livello di forza di un esercizio
+FOOD_MIN_DAYS = 3                 # giorni completi necessari perché la media di una settimana conti
 RELATIVE_COUNT = 3                # esercizi mostrati in «forza rispetto al peso»
 RELATIVE_WINDOW_DAYS = 90
 CALENDAR_DAYS = 400               # calendario della schermata iniziale: un anno abbondante
@@ -191,7 +193,7 @@ def routines_overview(user_id: int, days: int) -> dict:
         ever = [w for w in everything if w["routine_id"] == routine["id"]]
         mine = [w for w in period if w["routine_id"] == routine["id"]]
         result.append({
-            "id": routine["id"], "name": routine["name"], "workouts": len(mine),
+            "id": routine["id"], "name": routine["name"], "active": routine["active"], "workouts": len(mine),
             "last_date": ever[-1]["start"][:10] if ever else None,
             "improving": measured.count("up"), "measured": len(measured),
             "points": [round(_workout_volume(w), 1) for w in mine][-SPARK_POINTS:],
@@ -336,9 +338,53 @@ def _strength_index(workouts: list[dict], today: date) -> list[float | None]:
     return index
 
 
-def _weekly(workouts: list[dict], weights: list[dict], today: date) -> list[dict]:
+def _strength_changes(workouts: list[dict], today: date) -> list[float | None]:
+    """
+    Di quanto è cambiata la forza (%) in ogni singola settimana: ogni esercizio si confronta con la volta prima, se era
+    nelle 3 settimane precedenti. A differenza dell'indice reagisce subito: serve per il confronto con quello che si è mangiato.
+    """
+    levels: dict[str, dict[int, float]] = {}                                     # esercizio -> {settimana: livello}
+    for key, sessions in _by_exercise(workouts).items():
+        if _main_kind(sessions) != "kg":
+            continue
+        for point in _points(sessions, "kg"):
+            week = WEEKS - 1 - _days_ago(point["date"], today) // 7               # negativo: prima delle 12 settimane
+            if week >= -3:
+                own = levels.setdefault(key, {})
+                own[week] = max(own.get(week, 0), point["value"])
+    result: list[float | None] = []
+    for week in range(WEEKS):
+        changes = []
+        for own in levels.values():
+            before = next((own[w] for w in range(week - 1, week - 4, -1) if w in own), None)
+            if week in own and before:
+                changes.append(math.log(own[week] / before))
+        result.append(round((math.exp(sum(changes) / len(changes)) - 1) * 100, 2) if changes else None)
+    return result
+
+
+def _weekly_food(user_id: int, today: date) -> list[dict]:
+    """Calorie e carboidrati al giorno di ogni settimana, dai soli giorni completi, con l'obiettivo di quegli stessi giorni."""
+    first = today - timedelta(days=WEEKS * 7 - 1)
+    days = nutrition.complete_days(user_id, first.isoformat())
+    planned = goals.goals_by_day(user_id, list(days))
+    result = []
+    for week in range(WEEKS):
+        end = (WEEKS - 1 - week) * 7
+        mine = [d for d in days if end <= _days_ago(d, today) < end + 7]
+        enough, aims = len(mine) >= FOOD_MIN_DAYS, [planned[d] for d in mine if d in planned]
+        goal = enough and len(aims) == len(mine)
+        result.append({
+            "days": len(mine),
+            **{key: round(sum(days[d][key] for d in mine) / len(mine)) if enough else None for key in ("kcal", "carbs")},
+            **{f"{key}_goal": round(sum(g[key] for g in aims) / len(aims)) if goal else None for key in ("kcal", "carbs")},
+        })
+    return result
+
+
+def _weekly(user_id: int, workouts: list[dict], weights: list[dict], today: date) -> list[dict]:
     """Ultime 12 settimane, dalla più vecchia. Ogni «settimana» sono 7 giorni e l'ultima finisce oggi (è sempre intera)."""
-    strength = _strength_index(workouts, today)
+    strength, changes, food = _strength_index(workouts, today), _strength_changes(workouts, today), _weekly_food(user_id, today)
     result = []
     for week in range(WEEKS):
         end = (WEEKS - 1 - week) * 7
@@ -349,7 +395,9 @@ def _weekly(workouts: list[dict], weights: list[dict], today: date) -> list[dict
             "volume": round(sum(map(_workout_volume, mine))),
             "workouts": len(mine),
             "strength": strength[week],
+            "strength_change": changes[week],
             "weight": round(sum(kilos) / len(kilos), 1) if kilos else None,
+            **food[week],
         })
     return result
 
@@ -403,7 +451,7 @@ def personal_stats(user_id: int, days: int) -> dict:
         "days": days,
         "current": _summary(_between(everything, days)),
         "previous": _summary(_between(everything, days, offset_days=days)) if days else None,
-        "weeks": _weekly(everything, weights, today),
+        "weeks": _weekly(user_id, everything, weights, today),
         "relative": _relative_strength(user_id, everything, weights, today),
     }
 

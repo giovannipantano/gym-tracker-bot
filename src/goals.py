@@ -129,6 +129,13 @@ def _steps(user_id: int, typical: int) -> tuple[int, bool]:
     return (_round_to(sum(steps) / len(steps), 100), True) if len(steps) >= STEPS_MIN_DAYS else (typical, False)
 
 
+def _correction(user_id: int) -> int:
+    """Quanto le verifiche hanno corretto la stima, nell'ultimo obiettivo (vale anche per il prossimo)."""
+    with get_connection() as conn:
+        row = conn.execute("SELECT correction FROM nutrition_goals WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,)).fetchone()
+    return row[0] if row else 0
+
+
 def estimate(user_id: int, profile: dict | None = None, weight: dict | None = None) -> dict | None:
     """None se mancano i dati personali o il peso."""
     profile, weight = profile or get_profile(user_id), weight or current_weight(user_id)
@@ -143,6 +150,7 @@ def estimate(user_id: int, profile: dict | None = None, weight: dict | None = No
         "life": _round_to(bmr * DAILY_LIFE, 10),
         "walking": _round_to(steps * kg * KCAL_PER_STEP_KG, 10),
         "training": _round_to(training["hours"] * kg * TRAINING_KCAL_KG_HOUR / 7, 10),
+        "correction": _correction(user_id),
     }
     healthy_kg = MIN_BMI * (height / 100) ** 2
     return {
@@ -158,12 +166,12 @@ def estimate(user_id: int, profile: dict | None = None, weight: dict | None = No
 # --- Obiettivo ---------------------------------------------------------------
 
 _GOAL_COLS = """id, kind, maintenance, delta, protein, fat, custom_macros, start_day, start_weight, target_weight,
-                end_day, end_weight"""
+                end_day, end_weight, correction, checks_from"""
 
 
 def _goal_dict(row) -> dict:
     keys = ("id", "kind", "maintenance", "delta", "protein", "fat", "custom_macros", "start_day", "start_weight",
-            "target_weight", "end_day", "end_weight")
+            "target_weight", "end_day", "end_weight", "correction", "checks_from")
     goal = dict(zip(keys, row))
     goal["custom_macros"] = bool(goal["custom_macros"])
     goal["kcal"] = goal["maintenance"] + goal["delta"]
@@ -174,6 +182,20 @@ def _goal_dict(row) -> dict:
 def _active(conn, user_id: int) -> dict | None:
     row = conn.execute(f"SELECT {_GOAL_COLS} FROM nutrition_goals WHERE user_id = ? AND end_day IS NULL", (user_id,)).fetchone()
     return _goal_dict(row) if row else None
+
+
+def active_goal(user_id: int) -> dict | None:
+    with get_connection() as conn:
+        return _active(conn, user_id)
+
+
+def goals_by_day(user_id: int, days: list[str]) -> dict[str, dict]:
+    """L'obiettivo in vigore in ciascun giorno (i giorni senza obiettivo mancano)."""
+    with get_connection() as conn:
+        rows = conn.execute(f"SELECT {_GOAL_COLS} FROM nutrition_goals WHERE user_id = ? ORDER BY id DESC", (user_id,)).fetchall()
+    history = [_goal_dict(row) for row in rows]
+    found = {day: next((g for g in history if g["start_day"] <= day and (g["end_day"] is None or g["end_day"] >= day)), None) for day in days}
+    return {day: goal for day, goal in found.items() if goal}
 
 
 def goal_for_day(user_id: int, day: str) -> dict | None:
@@ -273,8 +295,8 @@ def start_goal(user_id: int, kind: str, day: str, target_weight: float | None = 
                 custom = False
         conn.execute(
             """INSERT INTO nutrition_goals (user_id, kind, maintenance, delta, protein, fat, custom_macros, start_day,
-                                            start_weight, target_weight) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (user_id, kind, est["total"], delta, protein, fat, int(custom), current, kg, target_weight)
+                                            start_weight, target_weight, correction) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, kind, est["total"], delta, protein, fat, int(custom), current, kg, target_weight, est["correction"])
         )
 
 
@@ -298,9 +320,21 @@ def update_goal(user_id: int, delta: int | None = None, protein: int | None = No
             _check_macros(new_protein, new_fat, maintenance + new_delta, est)
         target = goal["target_weight"] if target_weight is None else _check_target(goal["kind"], target_weight, est)
         conn.execute(
-            """UPDATE nutrition_goals SET maintenance = ?, delta = ?, protein = ?, fat = ?, custom_macros = ?, target_weight = ?
+            """UPDATE nutrition_goals SET maintenance = ?, delta = ?, protein = ?, fat = ?, custom_macros = ?, target_weight = ?,
+                                          checks_from = ?
                WHERE id = ? AND user_id = ?""",
-            (maintenance, new_delta, new_protein, new_fat, int(custom), target, goal["id"], user_id)
+            (maintenance, new_delta, new_protein, new_fat, int(custom), target,
+             # Con calorie diverse le verifiche ripartono da oggi
+             goal["checks_from"] if maintenance + new_delta == goal["kcal"] else _today().isoformat(), goal["id"], user_id)
+        )
+
+
+def correct_maintenance(user_id: int, shift: int) -> None:
+    """Sposta il mantenimento (e quindi le calorie) di quanto ha proposto una verifica, che poi ripartono da oggi."""
+    with get_connection() as conn:
+        conn.execute(
+            """UPDATE nutrition_goals SET maintenance = maintenance + ?, correction = correction + ?, checks_from = ?
+               WHERE user_id = ? AND end_day IS NULL""", (shift, shift, _today().isoformat(), user_id)
         )
 
 
