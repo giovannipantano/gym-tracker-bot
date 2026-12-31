@@ -461,7 +461,9 @@ def test_compare_endpoint(client, logged):
     assert data["current"]["sets"] == 3 and data["current"]["volume"] == 1500.0
     assert data["previous"]["volume"] == 2400.0 and data["previous"]["duration_seconds"] == 3600
     assert data["current"]["muscles"]["Petto"] == 3 and data["previous"]["muscles"]["Gambe"] == 3
-    assert client.get("/api/analytics/compare?days=0", headers=logged).status_code == 422
+    everything = client.get("/api/analytics/compare?days=0", headers=logged).json()        # tutto: dal primo allenamento, senza un «prima»
+    assert (everything["days"], everything["current"]["workouts"], everything["previous"]["sets"]) == (11, 2, 0)
+    assert client.get("/api/analytics/compare?days=-1", headers=logged).status_code == 422
 
 
 def test_compare_is_private(client):
@@ -727,3 +729,25 @@ def test_food_search_and_barcode_endpoints(client, logged, monkeypatch):
     edited = client.put(f"/api/nutrition/foods/{food['id']}", headers=logged,
                         json={"name": "Riso", "values": values, "portions": [{"name": "Tazza", "grams": 90}]}).json()
     assert edited["portions"] == [{"name": "Tazza", "grams": 90}] and edited["barcode"] == "96385074"
+
+
+def test_goal_check_is_in_progress_and_home(client, logged):
+    from datetime import date, timedelta
+    from src.database import get_connection
+    ago = lambda d: (date.today() - timedelta(days=d)).isoformat()                          # noqa: E731
+    assert client.post("/api/progress/check/apply").status_code == 401
+    assert client.post("/api/progress/check/apply", headers=logged).status_code == 422      # niente da applicare
+    assert client.get("/api/home", headers=logged).json()["check"] is None
+    profile = {"sex": "m", "birth_date": "1995-05-05", "height_cm": 180, "steps": 8000, "consent": True, "weight_kg": 80, "day": ago(0)}
+    client.put("/api/nutrition/profile", headers=logged, json=profile)
+    client.post("/api/nutrition/goal", headers=logged, json={"kind": "cut", "day": ago(0), "target_weight": 75})
+    for d in range(22):
+        client.post("/api/body-weight", headers=logged, json={"weight_kg": 80, "date": ago(d)})
+    with get_connection() as conn:
+        conn.execute("UPDATE nutrition_goals SET start_day = ?", (ago(14),))
+    data = client.get("/api/progress/personal", headers=logged).json()
+    assert data["check"]["status"] == "slow" and data["maintenance"]["measured"] is None
+    assert client.get("/api/home", headers=logged).json()["check"]["end"] == data["check"]["end"]
+    other = auth(register(client, "altra@example.com").json()["token"])
+    assert client.get("/api/progress/personal", headers=other).json()["check"] is None
+    assert client.get("/api/home", headers=other).json()["check"] is None

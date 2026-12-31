@@ -19,6 +19,7 @@ from src import body as body_store
 from src import config, emailer
 from src import food_search
 from src import goals as goal_store
+from src import checkup
 from src import nutrition as food_store
 from src import routines as routine_store
 from src import users as user_store
@@ -49,6 +50,7 @@ from src.database import (
     delete_last_exercise_sets,
     delete_set,
     delete_workout,
+    days_since_first_workout,
     end_active_workout,
     get_active_workout,
     MAX_PLAUSIBLE_WORKOUT_SECONDS,
@@ -679,7 +681,7 @@ def api_delete_routine(routine_id: int, user: dict = Depends(get_current_user)):
 # --- Schermata iniziale --------------------------------------------------------------
 @app.get("/api/home")
 def api_home(user: dict = Depends(get_current_user)):
-    return home_data(user["id"])
+    return {**home_data(user["id"]), "check": checkup.home_check(user["id"])}
 
 
 # --- Allenamenti -------------------------------------------------------------------
@@ -1035,8 +1037,12 @@ def api_muscle_volume(days: int = Query(default=30, ge=1, le=365), user: dict = 
 
 # Confronto tra gli ultimi N giorni e gli N giorni precedenti
 @app.get("/api/analytics/compare")
-def api_compare_periods(days: int = Query(default=28, ge=1, le=365), user: dict = Depends(get_current_user)):
+def api_compare_periods(days: int = Query(default=28, ge=0, le=365), user: dict = Depends(get_current_user)):
     uid = user["id"]
+    if days == 0:       # tutto: i giorni dal primo allenamento (servono per la media a settimana), senza un «prima»
+        days = max(7, days_since_first_workout(uid))
+        return {"days": days, "current": {**get_period_summary(uid, days), "muscles": get_muscle_volume(uid, days)},
+                "previous": {**get_period_summary(uid, 0), "muscles": {}}}
     return {
         "days": days,
         "current": {**get_period_summary(uid, days), "muscles": get_muscle_volume(uid, days)},
@@ -1071,7 +1077,15 @@ def api_progress_exercise(
 
 @app.get("/api/progress/personal")
 def api_progress_personal(days: int = Query(default=30, ge=0, le=3650), user: dict = Depends(get_current_user)):
-    return personal_stats(user["id"], days)
+    uid = user["id"]
+    return {**personal_stats(uid, days), "check": checkup.goal_check(uid), "maintenance": checkup.maintenance(uid)}
+
+
+@app.post("/api/progress/check/apply")
+def api_apply_check(user: dict = Depends(get_current_user)):
+    """Accetta la modifica delle calorie proposta dall'ultima verifica."""
+    _nutrition(checkup.apply_proposal, user["id"])
+    return goal_store.goal_data(user["id"])
 
 
 @app.put("/api/progress/strength-exercises")

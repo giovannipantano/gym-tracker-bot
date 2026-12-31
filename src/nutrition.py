@@ -307,6 +307,22 @@ def day_data(user_id: int, day: str) -> dict:
     }
 
 
+def complete_days(user_id: int, since: str) -> dict[str, dict]:
+    """Calorie e carboidrati dei giorni segnati come completi, da `since` in poi: {giorno: {kcal, carbs}}."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """SELECT e.day, e.items FROM food_entries e JOIN food_days d ON d.user_id = e.user_id AND d.day = e.day
+               WHERE e.user_id = ? AND d.complete = 1 AND e.day >= ?""", (user_id, since)
+        ).fetchall()
+    result = {}
+    for day, items in rows:
+        total = result.setdefault(day, {"kcal": 0.0, "carbs": 0.0})
+        for item in json.loads(items):
+            for key in total:
+                total[key] += (item["values"].get(key) or 0) * item["grams"] / 100
+    return result
+
+
 def add_entry(user_id: int, day: str, slot: str, meal_id: int | None = None, food_id: int | None = None,
               grams: float | None = None) -> int:
     """Segna nel diario un pasto preimpostato, oppure un alimento con i suoi grammi. Restituisce l'id."""

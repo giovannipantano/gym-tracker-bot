@@ -81,7 +81,7 @@
       --line: rgba(255,255,255,.09); --soft: rgba(255,255,255,.07); --mid: rgba(255,255,255,.14);
       --field-border: transparent;
       --brand: #4DA3FF; --danger: #f87171; --danger-soft: rgba(248,113,113,.8);
-      --warn: #fcd34d; --good: #34d399; --trend: #FF9F0A;
+      --warn: #fcd34d; --good: #34d399; --trend: #FF9F0A; --carbs: #2FBF9B; --volume: #FF8FA3; --kcal: #9aa0a7;
       --nav-bg: rgba(14,15,17,.86); --glass: rgba(30,32,36,.82); --glass-shadow: none;
       --seg-bg: rgba(118,118,128,.24); --seg-on: #5b6067;
       --chart-grid: rgba(255,255,255,.06); --chart-tick: #8f959c; --chart-legend: #e4e6e9;
@@ -95,7 +95,7 @@
       --fg: #000000; --fg-2: #1c1e20; --fg-3: #3a3d41; --muted: #55595e; --faint: #6f747a;
       --line: rgba(0,0,0,.09); --soft: rgba(0,0,0,.08); --mid: rgba(0,0,0,.13);
       --brand: #0a6fe0; --danger: #d70015; --danger-soft: rgba(215,0,21,.8);
-      --warn: #a84b00; --good: #177a35; --trend: #a35a00;
+      --warn: #a84b00; --good: #177a35; --trend: #a35a00; --carbs: #0f7f63; --volume: #b8325a; --kcal: #6f747a;
       --nav-bg: rgba(255,255,255,.88); --glass: rgba(255,255,255,.86); --glass-shadow: 0 6px 28px rgba(0,0,0,.08);
       --seg-bg: rgba(118,118,128,.14); --seg-on: #FFFFFF; --glow: 60%;
       --chart-grid: rgba(0,0,0,.07); --chart-tick: #6f747a; --chart-legend: #1c1e20;
@@ -215,12 +215,32 @@
     .tile-label { white-space: nowrap; font-size: min(12px, 3.4vw); }
     @media (max-width: 360px) {
       .card h3.text-lg { font-size: 16px; }
-      #build-periods button { padding-left: 8px; padding-right: 8px; }
       #bw-row { flex-wrap: wrap; }
       #bw-row #bw-date { flex: 1 0 100% !important; }
       #bw-row #bw-input { flex: 1; }
     }
     .odd-last > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+    /* Progressi: grafici delle 12 settimane, uno sotto l'altro con le stesse colonne */
+    .wk { position: relative; display: flex; flex-direction: column; gap: 18px; margin-right: 38px; }
+    .wk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 -38px 8px 0; font-size: 13px; color: var(--fg-3); }
+    .wk-head .num { font-size: 20px; font-weight: 700; color: var(--fg); white-space: nowrap; }
+    .wk-key { display: inline-block; width: 14px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+    .wk-plot { position: relative; border-bottom: 1px solid var(--mid); }
+    .wk-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .wk-plot path { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .wk-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 6px; border: 2px solid var(--surface); box-sizing: border-box; }
+    .wk-bar { position: absolute; width: 5.6%; margin-left: -2.8%; opacity: .6; }
+    .wk-bar.on { opacity: 1; }
+    .wk-zero { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--fg); opacity: .55; }
+    .wk-scale { position: absolute; left: calc(100% + 5px); font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
+    .wk-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: -8px; }
+    .wk-column { position: absolute; top: 24px; bottom: 16px; width: 8.333%; border-radius: 6px; background: var(--soft); pointer-events: none; }
+    .wk-taps { position: absolute; inset: 24px 0 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .wk-chip { display: flex; align-items: center; gap: min(8px, 1.7vw); height: 44px; padding: 0 min(14px, 2.6vw); border-radius: 22px; border: 1.5px solid var(--mid); font-size: min(14px, 3.7vw); font-weight: 600; color: var(--muted); touch-action: manipulation; }
+    .wk-chip span { width: 10px; height: 10px; border-radius: 5px; background: var(--faint); }
+    .wk-chip[aria-pressed="true"] { color: var(--fg); }
+    .ck-icon { flex: none; width: 30px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; color: #0E0F11; }
 
     /* Alimentazione */
     .fd-total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
@@ -464,6 +484,7 @@
             <button type="button" id="home-month" class="link" onclick="toggleMonth()">Mese</button>
           </div>
           <div class="workout-views seg flex p-1 rounded-2xl text-xs" style="margin-top:8px"></div>
+          <div id="home-check" class="hidden" style="margin-top:16px"></div>
           <div id="home-calendar" style="margin-top:16px"></div>
           <div id="no-routines-card" class="hidden card space-y-3">
             <p class="text-sm font-semibold text-fg-2">Non hai ancora una scheda</p>
@@ -589,43 +610,33 @@
 
         <div id="stats-views" class="seg flex p-1 rounded-2xl text-xs" style="margin-top:8px"></div>
 
-        <!-- Vista 1: panoramica -->
-        <div id="stats-overview" class="space-y-5">
+        <!-- Vista 1: allenamento -->
+        <div id="stats-training" class="space-y-4">
+          <div id="ps-periods" class="seg flex p-1 rounded-2xl text-xs"></div>
+          <div id="ps-tiles" class="grid grid-cols-2 gap-3"></div>
           <div class="card space-y-3">
-            <div class="flex justify-between items-center gap-2">
-              <div>
-                <h3 class="text-lg font-bold text-fg">Build</h3>
-                <p class="text-xs text-muted">Serie a settimana</p>
-              </div>
-              <div id="build-periods" class="seg flex p-0.5 rounded-xl text-[11px]" style="white-space:nowrap"></div>
-            </div>
+            <div class="flex justify-between items-center gap-2"><h3 class="text-lg font-bold text-fg">Build</h3><span class="text-xs text-muted">Serie a settimana</span></div>
             <div id="build-chart"><div class="skel" style="height:300px"></div></div>
             <div id="build-legend" class="flex flex-wrap justify-center text-xs text-muted" style="gap:6px 18px"></div>
           </div>
-
           <div class="space-y-3">
             <h3 class="text-lg font-bold text-fg">Per scheda <button type="button" class="info" onclick="openInfo('schede')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
             <div id="routine-cards" class="grid grid-cols-2 gap-3 odd-last"></div>
             <div id="routine-cards-free"></div>
+            <div id="routine-cards-off"></div>
             <p id="routine-cards-note" class="text-xs text-muted"></p>
           </div>
         </div>
 
-        <!-- Vista 2: statistiche personali -->
-        <div id="stats-personal" class="hidden space-y-5">
-          <div class="space-y-3">
-            <div class="flex justify-between items-center gap-2">
-              <h3 class="text-lg font-bold text-fg">Allenamento</h3>
-              <div id="ps-periods" class="seg flex p-0.5 rounded-xl text-xs shrink-0" style="white-space:nowrap"></div>
-            </div>
-            <div id="ps-tiles" class="grid grid-cols-2 gap-3"></div>
-          </div>
-
+        <!-- Vista 2: peso, con la verifica dell'obiettivo -->
+        <div id="stats-weight" class="hidden space-y-4">
+          <div id="bw-check" class="hidden"></div>
           <div class="card space-y-3">
-            <div>
-              <h3 class="text-lg font-bold text-fg">Peso corporeo <button type="button" class="info" onclick="openInfo('peso')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
-              <div id="bw-summary" class="text-sm text-muted mt-1"></div>
-            </div>
+            <div><h3 class="text-lg font-bold text-fg">Peso e calorie <button type="button" class="info" onclick="openInfo('peso')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3><div id="bw-summary" class="text-sm text-muted mt-1"></div></div>
+            <div id="bw-chart"></div>
+          </div>
+          <div class="card space-y-3">
+            <h3 class="text-lg font-bold text-fg">Registra il peso</h3>
             <div id="bw-row" class="flex gap-2 items-center">
               <input id="bw-date" type="date" class="field" style="flex:1; min-width:0; padding:10px 12px; font-size:15px" aria-label="Data" />
               <input id="bw-input" type="text" inputmode="decimal" autocomplete="off" placeholder="kg" class="field" style="width:84px; min-height:46px; padding:10px 12px; font-size:15px" aria-label="Peso in kg" />
@@ -636,14 +647,26 @@
               <div id="bw-list" class="space-y-1"></div>
             </details>
           </div>
-
           <div class="card space-y-3">
-            <h3 class="text-lg font-bold text-fg">Peso e allenamento</h3>
-            <div id="ps-metrics" class="seg flex p-1 rounded-2xl text-xs"></div>
-            <div id="ps-chart-wrap" style="position:relative; height:250px"><canvas id="weightChart"></canvas></div>
-            <p id="ps-text" class="text-sm text-muted leading-relaxed"></p>
+            <h3 class="text-lg font-bold text-fg">Il tuo mantenimento <button type="button" class="info" onclick="openInfo('mantenimento')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
+            <div id="bw-maintenance"></div>
           </div>
+        </div>
 
+        <!-- Vista 3: forza -->
+        <div id="stats-strength" class="hidden space-y-4">
+          <div class="card space-y-4">
+            <div><h3 class="text-lg font-bold text-fg">La tua forza <button type="button" class="info" onclick="openInfo('indice')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3><div id="st-value" style="margin-top:4px"></div></div>
+            <div id="st-body" class="space-y-4">
+              <div><p class="text-muted" style="font-size:13px; margin-bottom:8px">Confronta con</p><div id="st-chips" class="flex" style="gap:min(8px, 1.7vw)"></div></div>
+              <div id="st-modes" class="seg flex p-1 rounded-2xl text-xs"></div>
+              <div id="st-chart"></div>
+            </div>
+          </div>
+          <div class="card space-y-3">
+            <h3 class="text-lg font-bold text-fg">Settimane a confronto <button type="button" class="info" onclick="openInfo('confronto')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
+            <div id="st-compare"></div>
+          </div>
           <div class="card space-y-3">
             <div class="flex justify-between items-center gap-2">
               <h3 class="text-lg font-bold text-fg">Forza rispetto al peso <button type="button" class="info" onclick="openInfo('forza')" aria-label="Che cosa significa"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 7.6v.1"/></svg></button></h3>
@@ -1105,6 +1128,18 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE: VERIFICA DELL'OBIETTIVO ==================== -->
+  <div id="check-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="ck-title">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div class="space-y-4">
+        <div class="flex justify-between items-center"><h3 id="ck-title" class="text-lg font-bold">Verifica di 2 settimane</h3>
+          <button type="button" class="link" style="min-height:44px; font-size:15px" onclick="closeModal('check-modal')">Chiudi</button></div>
+        <div id="ck-body" class="space-y-4"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODALE: PER FINIRE LA GIORNATA ==================== -->
   <div id="tips-modal" class="hidden sheet" role="dialog" aria-modal="true" aria-labelledby="tp-title">
     <div class="sheet-box">
@@ -1247,13 +1282,15 @@
     let editingNotesWorkoutId = null;
     let timerStartMs = null;    // istante (ms) di inizio dell'allenamento in corso
     let timerInterval = null;
-    let statsView = "overview";   // overview | personal
-    let buildDays = 30;
-    let personalDays = 30;
-    let personalMetric = "volume";  // volume | strength | workouts
+    let statsView = "training";   // training | weight | strength
+    let statsDays = 30;
+    let weekPicked = 11;          // settimana toccata nei grafici (0 = la più vecchia)
+    let strengthMode = "lanes";   // lanes: uno sotto l'altro | together: tutto insieme
+    let strengthWith = { kcal: true, carbs: true, volume: false };
+    let offCardsOpen = false;     // schede non attive in Progressi
+    let checkShown = null;        // verifica aperta nella finestra
     let personalData = null;
     let bodyWeights = [];
-    let weightChart = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -1292,7 +1329,7 @@
 
     // ============================ Finestre dal basso ============================
     // Si chiudono anche toccando fuori, trascinando la maniglia o con Esc, ma solo se non c'è niente di scritto da perdere.
-    const SHEETS_FREE_TO_CLOSE = ["food-add-modal", "tips-modal", "goal-pick-modal", "workout-list-modal", "rest-modal", "export-modal", "message-modal"];
+    const SHEETS_FREE_TO_CLOSE = ["check-modal", "food-add-modal", "tips-modal", "goal-pick-modal", "workout-list-modal", "rest-modal", "export-modal", "message-modal"];
     const sheetValues = (el) => JSON.stringify([...el.querySelectorAll("input, textarea, [aria-pressed]")]
       .map(f => f.type === "checkbox" ? f.checked : f.hasAttribute("aria-pressed") ? f.getAttribute("aria-pressed") : f.value));
     const openSheets = () => [...document.querySelectorAll(".sheet:not(.hidden):not(.closing)")];
@@ -1342,10 +1379,14 @@
       if (resolve) resolve(value);
     }
     const INFO = {
-      schede: () => ["Per scheda", "La linea è il volume di ogni seduta. «In crescita» conta gli esercizi migliorati negli ultimi 30 giorni."],
+      schede: () => ["Per scheda", `La linea è il volume di ogni seduta. «In crescita» conta gli esercizi migliorati ${periodText(cardDays())}.`],
       valori: () => ["Come si leggono i valori", `Dati ${periodText(progressDays)}. Il valore è il migliore delle ultime 3 volte. La variazione lo confronta con le prime 3 del periodo, contando tutte le schede.`],
       crescita: () => ["Dove sei cresciuto", "Il valore migliore del mese, confrontato con quello del mese prima. Per gli esercizi con i pesi è l'1RM stimato, cioè il peso che potresti sollevare una volta sola."],
-      peso: () => ["Peso corporeo", "Il primo numero è la media degli ultimi 7 giorni, che non risente delle oscillazioni di ogni giorno. Anche la variazione è calcolata sulla media."],
+      peso: () => ["Peso e calorie", "La linea è il peso, come media di 7 giorni: così le oscillazioni di ogni giorno contano meno.\n\n" + foodBarsText()],
+      mantenimento: () => ["Il tuo mantenimento", "Sono le calorie con cui il peso resta stabile.\n\n«Misurato» viene da quanto hai mangiato e da quanto è cambiato il peso nelle ultime 4 settimane. Acqua e giorni non segnati possono spostarlo anche di 100-200 kcal.\n\n«Stimato» viene da età, altezza, peso, passi e allenamenti."],
+      indice: () => ["La tua forza", "È la media dei tuoi esercizi con i pesi: la prima settimana vale 100. Conta il miglior risultato delle ultime 3 settimane, quindi un calo si vede in ritardo.\n\n"
+        + (strengthMode === "together" ? "Ogni linea va dal suo minimo al suo massimo: conta la forma, non l'altezza." : foodBarsText())],
+      confronto: () => ["Settimane a confronto", "Le settimane sono divise a metà: quelle in cui hai mangiato di più e quelle in cui hai mangiato di meno. Il numero è di quanto è cambiata la forza, in media, in una di quelle settimane.\n\nÈ un indizio, non una prova: le settimane sono poche e contano anche sonno, stress e programma."],
       rir: () => ["RIR", "Sono le ripetizioni che avresti ancora potuto fare: 0 vuol dire cedimento. È facoltativo.\n\nPer una serie a tempo compila i secondi e lascia vuote le ripetizioni."],
       forza: () => {
         const { weight, custom } = personalData.relative;
@@ -1503,7 +1544,7 @@
       hiddenItems.clear();
       selectedExercise = "";
       // I dati di chi esce non devono restare a schermo per chi entra dopo
-      ["home-calendar", "home-others", "routines-list", "routine-cards", "routine-cards-free", "build-legend", "ps-tiles", "bw-list", "bw-summary", "history-filters"].forEach(id => { $(id).innerHTML = ""; });
+      ["home-calendar", "home-others", "routines-list", "routine-cards", "routine-cards-free", "routine-cards-off", "home-check", "bw-check", "bw-chart", "bw-maintenance", "st-value", "st-chart", "st-compare", "ck-body", "build-legend", "ps-tiles", "bw-list", "bw-summary", "history-filters"].forEach(id => { $(id).innerHTML = ""; });
       [["home-card", 210], ["history-list", 340], ["build-chart", 300]].forEach(([id, height]) => { $(id).innerHTML = skeleton(height); });
       progressRoutineId = null;
       progressRows = [];
@@ -1519,7 +1560,7 @@
       resetFood();
       bodyWeights = [];
       personalData = null;
-      if (weightChart) { weightChart.destroy(); weightChart = null; }
+      weekPicked = 11; offCardsOpen = false; checkShown = null;
       if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
     }
 
@@ -1875,6 +1916,7 @@
       renderHomeHeader();
       const days = workoutsByDay();
       $("home-calendar").innerHTML = homeMonth ? monthHtml(days) : weekHtml(days);
+      renderHomeCheck();
       renderHomeCard(days);
     }
 
@@ -2852,17 +2894,14 @@
       }">${esc(it.label)}</button>`).join("");
     }
 
-    const STATS_VIEWS = [{ value: "overview", label: "Panoramica" }, { value: "personal", label: "Personali" }];
-    const PERIODS_SHORT = [{ value: 7, label: "7 gg" }, { value: 30, label: "30 gg" }, { value: 90, label: "90 gg" }];
+    const STATS_VIEWS = [{ value: "training", label: "Allenamento" }, { value: "weight", label: "Peso" }, { value: "strength", label: "Forza" }];
 
     async function switchStatsView(view) {
       statsView = view;
       $("stats-views").innerHTML = segmentedHtml(STATS_VIEWS, view, "switchStatsView");
-      $("stats-overview").classList.toggle("hidden", view !== "overview");
-      $("stats-personal").classList.toggle("hidden", view !== "personal");
-      loadChart().catch(() => {});   // intanto si scarica la libreria dei grafici
-      if (view === "overview") { await Promise.all([loadBuild(), loadRoutineCards()]); }
-      if (view === "personal") await loadPersonal();
+      STATS_VIEWS.forEach(v => $(`stats-${v.value}`).classList.toggle("hidden", v.value !== view));
+      loadChart().catch(() => {});   // serve nella pagina di un esercizio: intanto si scarica
+      await Promise.all(view === "training" ? [loadPersonal(), loadBuild(), loadRoutineCards()] : [loadPersonal()]);
     }
 
     // useGrouping: in italiano «4108» resterebbe senza punto, accanto a «55.258»
@@ -2912,10 +2951,9 @@
     }
 
     const loadBuild = guard(async () => {
-      const days = buildDays;
-      $("build-periods").innerHTML = segmentedHtml(PERIODS_SHORT, days, "setBuildDays");
+      const days = statsDays;
       await showFresh([`/api/analytics/compare?days=${days}`], data => {
-        if (days === buildDays) renderBuild(data, days);   // se nel frattempo non è stato scelto un altro periodo
+        if (days === statsDays) renderBuild(data, data.days);   // se nel frattempo non è stato scelto un altro periodo
       });
     });
 
@@ -2941,28 +2979,27 @@
         + (prev ? key("stroke:var(--muted); stroke-dasharray:5 3", "Prima") : "");
     }
 
-    function setBuildDays(days) { buildDays = days; loadBuild(); }
-
     // ---- Statistiche personali ----
-    const PERSONAL_METRICS = [{ value: "volume", label: "Volume" }, { value: "strength", label: "Forza" }, { value: "workouts", label: "Sedute" }];
-
     const loadPersonal = guard(async () => {
-      const days = personalDays;
+      const days = statsDays;
       if (!$("bw-date").value) $("bw-date").value = todayLocal();
-      $("ps-periods").innerHTML = segmentedHtml(PERIODS_PROGRESS, days, "setPersonalDays");
+      $("ps-periods").innerHTML = segmentedHtml(PERIODS_PROGRESS, days, "setStatsDays");
       await showFresh([`/api/progress/personal?days=${days}`, "/api/body-weight"], (stats, weights) => {
-        if (days !== personalDays) return;   // nel frattempo è stato scelto un altro periodo
+        if (days !== statsDays) return;   // nel frattempo è stato scelto un altro periodo
         personalData = stats;
         bodyWeights = weights.filter(w => !hiddenItems.has(`weight:${w.date}`));
         renderPersonalTiles();
+        renderCheck();
         renderBodyWeight();
-        renderPersonalChart();
+        renderWeightChart();
+        renderMaintenance();
+        renderStrength();
+        renderCompare();
         renderRelativeStrength();
       });
     });
 
-    function setPersonalDays(days) { personalDays = days; loadPersonal(); }
-    function setPersonalMetric(metric) { personalMetric = metric; renderPersonalChart(); }
+    function setStatsDays(days) { statsDays = days; loadPersonal(); loadBuild(); loadRoutineCards(); }
 
     function renderPersonalTiles() {
       const { current: c, previous: p } = personalData;
@@ -2977,69 +3014,195 @@
         }
         return `<div class="tile" style="padding:14px 16px">
           <div class="flex justify-between items-center gap-2 text-xs"><span class="text-muted">${esc(label)}</span>${delta}</div>
-          <div class="num font-bold text-fg mt-1" style="white-space:nowrap; font-size:32px; line-height:1.1">${esc(format(c[key]))}</div></div>`;
+          <div class="num font-bold text-fg mt-1" style="white-space:nowrap; font-size:min(32px, 8vw); line-height:1.1">${esc(format(c[key]))}</div></div>`;
       };
       const time = (s) => s > 0 ? fmtDuration(s).replace(/( h \d+) min/, "$1") : "–";   // «11 h 55»: più corto
-      $("ps-tiles").innerHTML = tile("Allenamenti", "workouts", fmtNum, true) + tile("Tempo", "seconds", time)
+      $("ps-tiles").innerHTML = tile("Sedute", "workouts", fmtNum, true) + tile("Tempo", "seconds", time)
         + tile("Volume", "volume", v => `${fmtNum(Math.round(v))} kg`) + tile("Serie", "sets", fmtNum);
     }
 
-    // Grafico: barre (o linea, per la forza) = allenamento; linea arancione = peso medio della settimana.
-    // Due scale diverse: il peso a sinistra, l'allenamento a destra.
-    function renderPersonalChart() {
-      const weeks = personalData.weeks, metric = personalMetric;
-      $("ps-metrics").innerHTML = segmentedHtml(PERSONAL_METRICS, metric, "setPersonalMetric");
-      const fewWeights = weeks.filter(w => w.weight !== null).length < 2;
-      $("ps-text").textContent = fewWeights ? "Registra il peso con regolarità per vederlo insieme all'allenamento." : "";
-      $("ps-text").classList.toggle("hidden", !fewWeights);
-      if (weightChart) { weightChart.destroy(); weightChart = null; }
-      const hasData = weeks.some(w => w.weight !== null || w.workouts > 0);
-      $("ps-chart-wrap").classList.toggle("hidden", !hasData);
-      if (!hasData) return;
-      if (typeof Chart === "undefined") return drawWhenReady(renderPersonalChart);
+    // ---- Le ultime 12 settimane: ogni dato ha il suo grafico, con le stesse colonne ----
+    const LANES = {
+      weight: { label: "Peso, media di 7 giorni", color: "var(--trend)", line: true, height: 92, unit: " kg" },
+      strength: { label: "Forza, inizio = 100", color: "var(--brand)", line: true, height: 84, unit: "" },
+      volume: { label: "Volume della settimana", color: "var(--volume)", line: true, height: 64, unit: " kg" },
+      kcal: { label: "Calorie al giorno", color: "var(--kcal)", height: 72, unit: " kcal" },
+      carbs: { label: "Carboidrati al giorno", color: "var(--carbs)", height: 64, unit: " g" }
+    };
+    const known = (v) => v !== null && v !== undefined;
+    const weekValue = (w, key) => key === "volume" && !w.workouts ? null : w[key];
+    const columnX = (i) => (i + .5) / 12 * 100;
 
-      const colors = chartColors();
-      const kilos = weeks.map(w => w.weight).filter(v => v !== null);
-      const values = weeks.map(w => w[metric]);
-      const strength = metric === "strength";
-      const names = { volume: "Volume (kg)", strength: "Forza (inizio = 100)", workouts: "Sedute" };
-      const tick = { color: colors.tick, font: { size: 11 } };
-      const scales = {
-        x: { grid: { display: false, color: colors.grid }, ticks: { ...tick, maxTicksLimit: 5, maxRotation: 0 } },
-        // con le barre (che partono da zero) si lascia spazio in alto alla linea del peso
-        y1: strength
-          ? { position: "right", beginAtZero: false, grid: { color: colors.grid }, ticks: { ...tick, maxTicksLimit: 6 } }
-          : { position: "right", beginAtZero: true, suggestedMax: Math.max(1, ...values) * 1.6, grid: { color: colors.grid },
-              ticks: { ...tick, maxTicksLimit: 6, precision: 0, callback: v => metric === "volume" && v >= 1000 ? `${fmtNum(v / 1000)}k` : fmtNum(v) } }
-      };
-      const datasets = [{
-        type: strength ? "line" : "bar", label: names[metric], data: values, yAxisID: "y1", order: 2,
-        borderColor: "#4DA3FF", borderWidth: strength ? 2.5 : 0, pointRadius: strength ? 2.5 : 0, spanGaps: true,
-        backgroundColor: strength ? "#4DA3FF" : weeks.map((_, i) => i === weeks.length - 1 ? "#4DA3FF" : "rgba(77, 163, 255, 0.45)"),
-        borderRadius: 4
-      }];
-      if (kilos.length) {
-        const lo = Math.min(...kilos), hi = Math.max(...kilos), range = Math.max(1, hi - lo);
-        scales.y = { position: "left", beginAtZero: false, suggestedMin: strength ? lo - range * 0.3 : lo - range * 1.2, suggestedMax: hi + range * 0.2,
-                     grid: { display: false, color: colors.grid }, ticks: { ...tick, color: TREND_COLOR, maxTicksLimit: 5, callback: v => fmtNum(v) } };
-        datasets.push({
-          type: "line", label: "Peso (kg)", data: weeks.map(w => w.weight), yAxisID: "y", order: 1, spanGaps: true,
-          borderColor: TREND_COLOR, backgroundColor: TREND_COLOR, borderWidth: 3, pointRadius: 2.5, tension: 0.3
-        });
+    // Le barre partono dall'obiettivo del periodo; se in qualche settimana non c'era, dalla media di quelle mostrate
+    function foodBase(key) {
+      const weeks = personalData.weeks.filter(w => known(w[key]));
+      const goal = weeks.length > 0 && weeks.every(w => known(w[`${key}_goal`]));
+      const mean = Math.round(weeks.reduce((sum, w) => sum + (w[key] || 0), 0) / Math.max(1, weeks.length));
+      return { goal, of: (w) => goal ? w[`${key}_goal`] : mean };
+    }
+    function foodBarsText() {
+      return `Le barre dicono quanto sei stato sopra o sotto ${foodBase("kcal").goal ? "l'obiettivo" : "la tua media"}, che è la linea tratteggiata. Contano solo le settimane con almeno 3 giorni segnati come completi in Alimentazione.`;
+    }
+
+    // Tratto di linea solo tra settimane con un valore: quelle senza si saltano
+    function linePath(values, y) {
+      return values.map((v, i) => known(v) ? `${columnX(i).toFixed(2)} ${y(v).toFixed(2)}` : null).filter(Boolean).map((p, i) => (i ? "L" : "M") + p).join(" ");
+    }
+    function laneHtml(key) {
+      const { label, color, line, height, unit } = LANES[key], weeks = personalData.weeks, values = weeks.map(w => weekValue(w, key)), now = values[weekPicked];
+      const full = values.filter(known);
+      let plot = "", hi = "", lo = "";
+      if (full.length && line) {
+        const min = Math.min(...full), max = Math.max(...full), y = (v) => max === min ? 50 : 8 + (max - v) / (max - min) * 82;
+        plot = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${linePath(values, y)}" style="stroke:${color}" /></svg>`
+          + values.map((v, i) => known(v) && (i === weekPicked || full.length === 1) ? `<span class="wk-dot" style="left:${columnX(i)}%; top:${y(v)}%; background:${color}"></span>` : "").join("");
+        hi = fmtNum(max); lo = max === min ? "" : fmtNum(min);
+      } else if (full.length) {
+        const base = foodBase(key), diffs = weeks.map(w => known(w[key]) ? w[key] - base.of(w) : null);
+        const least = key === "kcal" ? 100 : 20, up = Math.max(least, ...diffs), down = Math.max(least, ...diffs.map(d => -d)), all = up + down;
+        plot = diffs.map((d, i) => known(d) ? `<span class="wk-bar${i === weekPicked ? " on" : ""}" style="left:${columnX(i)}%; top:${(up - Math.max(0, d)) / all * 100}%; height:max(3px, ${Math.abs(d) / all * 100}%); border-radius:${d >= 0 ? "4px 4px 0 0" : "0 0 4px 4px"}; background:${color}"></span>` : "").join("")
+          + `<span class="wk-zero" style="top:${up / all * 100}%"></span>`;
+        hi = `+${fmtNum(Math.round(up))}`; lo = `−${fmtNum(Math.round(down))}`;
       }
-      weightChart = new Chart($("weightChart").getContext("2d"), {
-        type: "bar",
-        data: { labels: weeks.map(w => fmtDateShort(w.end)), datasets },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: { position: "bottom", labels: { color: colors.legend, boxWidth: 12, boxHeight: 4, font: { size: 12 } } },
-            tooltip: { callbacks: { title: items => items.length ? `7 giorni fino al ${fmtDateIt(weeks[items[0].dataIndex].end)}` : "" } }
-          },
-          scales
-        }
-      });
+      return `<div>
+        <div class="wk-head"><span><span class="wk-key" style="height:${line ? 4 : 10}px; background:${color}"></span>${label}</span><span class="num">${known(now) ? fmtNum(now) + unit : "–"}</span></div>
+        <div class="wk-plot" style="height:${height}px">${plot}${hi ? `<span class="wk-scale" style="top:0">${hi}</span>` : ""}${lo ? `<span class="wk-scale" style="bottom:0">${lo}</span>` : ""}</div></div>`;
+    }
+    const weekAxis = () => `<div class="wk-axis" aria-hidden="true">${[0, 4, 8, 11].map(i => `<span>${fmtDateShort(personalData.weeks[i].end)}</span>`).join("")}</div>`;
+    function lanesHtml(keys) {
+      const weeks = personalData.weeks;
+      const spoken = (w) => keys.map(key => `${LANES[key].label} ${known(weekValue(w, key)) ? fmtNum(weekValue(w, key)) + LANES[key].unit : "non disponibile"}`).join(", ");
+      return `<p class="text-muted" style="font-size:13px; margin-bottom:12px">7 giorni fino al ${fmtDateShort(weeks[weekPicked].end)} · tocca una settimana</p>
+        <div class="wk"><span class="wk-column" style="left:${weekPicked / 12 * 100}%"></span>${keys.map(laneHtml).join("")}${weekAxis()}
+          <div class="wk-taps">${weeks.map((w, i) => `<button type="button" onclick="pickWeek(${i})" aria-pressed="${i === weekPicked}" aria-label="Fino al ${fmtDateShort(w.end)}: ${esc(spoken(w))}"></button>`).join("")}</div></div>`;
+    }
+    function pickWeek(i) { weekPicked = i; renderWeightChart(); renderStrength(); }
+
+    const missingFood = () => !personalData.weeks.some(w => known(w.kcal));
+    const foodHint = `<p class="text-muted" style="font-size:13px; margin-top:12px">Per vedere le calorie segna le giornate come complete in Alimentazione: ne servono almeno 3 a settimana.</p>`;
+    function renderWeightChart() {
+      const weighed = personalData.weeks.some(w => known(w.weight)), eaten = !missingFood();
+      $("bw-chart").innerHTML = (weighed || eaten ? lanesHtml([...(weighed ? ["weight"] : []), ...(eaten ? ["kcal"] : [])]) : "") + (eaten ? "" : foodHint);
+    }
+
+    // ---- Mantenimento misurato ----
+    function renderMaintenance() {
+      const m = personalData.maintenance, box = (n, label, muted) => `<div><div class="num font-bold ${muted ? "text-muted" : "text-fg"}" style="font-size:32px; line-height:1.1">${n}</div><div class="text-muted" style="font-size:13px">${label}</div></div>`;
+      const rest = m.measured ? "" : m.days < m.needed ? `Per misurarlo servono 4 settimane di pesate e almeno ${m.needed} giornate complete: finora ${m.days}.` : "Per misurarlo servono almeno 3 pesate a settimana, per 4 settimane.";
+      $("bw-maintenance").innerHTML = (m.measured || m.estimated ? `<div class="grid grid-cols-2 gap-3">${m.measured ? box(fmtNum(m.measured), "kcal, misurato") : ""}${m.estimated ? box(fmtNum(m.estimated), "kcal, stimato", !!m.measured) : ""}</div>` : "")
+        + (rest ? `<p class="text-muted" style="font-size:13px; line-height:1.4; margin-top:8px">${rest}</p>` : "");
+    }
+
+    // ---- Verifica dell'obiettivo ogni 2 settimane ----
+    const CHECK_ICONS = { ok: ["✓", "#34D399"], missing: ["–", "#A9AEB4"] };
+    const checkIcon = (c) => { const [icon, color] = CHECK_ICONS[c.status] || ["!", c.streak > 1 ? "#FF9F0A" : "#FCD34D"]; return `<span class="ck-icon" style="background:${color}" aria-hidden="true">${icon}</span>`; };
+    function renderCheck() {
+      const c = personalData.check, el = $("bw-check");
+      el.classList.toggle("hidden", !c);
+      if (!c) { el.innerHTML = ""; return; }
+      if (c.status === "waiting") { el.innerHTML = `<p class="text-muted" style="font-size:13px; padding:0 4px">Prossima verifica dell'obiettivo: ${fmtDateShort(c.next)}.</p>`; return; }
+      const body = `${checkIcon(c)}<span class="min-w-0"><span class="block font-bold text-fg" style="font-size:16px">${esc(c.title)}</span><span class="block text-fg-2" style="font-size:14px; line-height:1.4; margin-top:3px">${esc(c.text)}</span>${c.status === "missing" ? "" : `<span class="block font-semibold text-fg" style="font-size:14px; margin-top:8px">Guarda la verifica ›</span>`}</span>`;
+      const look = `class="w-full flex text-left bg-surface-2" style="gap:12px; border-radius:24px; padding:14px 16px"`;
+      el.innerHTML = c.status === "missing" ? `<div ${look}>${body}</div>` : `<button type="button" ${look} onclick="openCheck(personalData.check)">${body}</button>`;
+    }
+    function openCheck(c) {
+      checkShown = c;
+      const tile = (label, value, note) => `<div class="bg-surface-2" style="border-radius:18px; padding:12px 14px"><div class="text-muted" style="font-size:13px">${label}</div><div class="num font-bold text-fg" style="font-size:28px; line-height:1.2">${value}</div><div class="text-fg-3" style="font-size:13px">${note}</div></div>`;
+      const { weight: w, kcal: k, carbs: h } = c, part = (title, text) => `<div><h4 class="font-bold text-fg" style="font-size:16px">${title}</h4><p class="text-fg-2" style="font-size:15px; line-height:1.5; margin-top:6px">${esc(text)}</p></div>`;
+      $("ck-body").innerHTML = `<p class="text-muted" style="font-size:14px; margin-top:-8px">Dal ${fmtDateShort(c.start)} al ${fmtDateShort(c.end)} · ${GOAL_NAMES[c.kind]}</p>
+        <div class="grid grid-cols-2 gap-2">
+          ${tile("Peso", `${signed(w.change)} kg`, c.kind === "maintain" ? "previsto stabile" : `previsti ${signed(w.expected)} kg`)}
+          ${tile("Calorie al giorno", known(k.average) ? fmtNum(k.average) : "–", known(k.average) ? `obiettivo ${fmtNum(k.goal)}` : `${k.days} giorni completi su 14`)}
+          ${tile("Carboidrati al giorno", known(h.average) ? `${fmtNum(h.average)} g` : "–", known(h.before) ? `prima ${fmtNum(h.before)} g` : "&nbsp;")}
+          ${tile("Forza", known(c.strength) ? `${signed(c.strength)}%` : "–", "rispetto a prima")}
+        </div>
+        ${part("Che cosa vuol dire", c.why.join(" "))}${part("Che cosa fare", c.todo)}
+        ${c.proposal ? `<button type="button" class="btn-primary" style="min-height:54px" onclick="applyCheck()">Passa a ${fmtNum(c.proposal.kcal)} kcal</button>
+          <button type="button" class="btn-secondary w-full" style="min-height:50px" onclick="closeModal('check-modal')">Lascia ${fmtNum(c.proposal.from)} kcal</button>`
+          : `<button type="button" class="btn-primary" style="min-height:54px" onclick="closeModal('check-modal')">Ho capito</button>`}
+        <p class="text-muted" style="font-size:13px">È una stima, non sostituisce un medico o un nutrizionista.</p>`;
+      openSheet("check-modal");
+    }
+    const applyCheck = guard(async () => {
+      const { kcal } = checkShown.proposal;
+      keepGoal(await post("/api/progress/check/apply"));
+      closeModal("check-modal");
+      toast(`Obiettivo: ${fmtNum(kcal)} kcal al giorno.`, "ok");
+      if (homeData) homeData.check = null;
+      if (currentTab === "stats") await loadPersonal();
+      else if (homeData) renderHomeCheck();
+    });
+    // Nella schermata iniziale: solo se si è fuori rotta, finché non si chiude. Ogni verifica si chiude una volta
+    const checkKey = (c) => `${me ? me.id : ""}:${c.end}`;
+    function renderHomeCheck() {
+      const c = homeData.check, el = $("home-check");
+      let closed = null;
+      try { closed = localStorage.getItem("gym_check_closed"); } catch (e) { /* senza memoria si mostra */ }
+      const show = !!c && closed !== checkKey(c);
+      el.classList.toggle("hidden", !show);
+      el.innerHTML = show ? `<div class="bg-surface-2" style="border-radius:24px; padding:14px 16px 6px">
+        <div class="font-semibold text-muted" style="font-size:13px">Verifica di 2 settimane</div>
+        <div class="font-bold text-fg" style="font-size:17px; margin-top:4px">${esc(c.title)}</div>
+        <div class="text-fg-2" style="font-size:14px; line-height:1.4; margin-top:3px">${esc(c.text)}</div>
+        <div class="flex justify-between"><button type="button" class="font-semibold text-fg" style="min-height:44px; font-size:15px; padding-right:16px" onclick="openCheck(homeData.check)">Guarda ›</button>
+          <button type="button" class="font-semibold text-muted" style="min-height:44px; font-size:15px; padding-left:16px" onclick="closeHomeCheck()">Chiudi</button></div></div>` : "";
+    }
+    function closeHomeCheck() {
+      try { localStorage.setItem("gym_check_closed", checkKey(homeData.check)); } catch (e) { /* tornerà alla prossima apertura */ }
+      homeData.check = null;
+      renderHomeCheck();
+    }
+
+    // ---- Forza, con quello che si è mangiato ----
+    const STRENGTH_MODES = [{ value: "lanes", label: "Uno sotto l'altro" }, { value: "together", label: "Tutto insieme" }];
+    const STRENGTH_WITH = [["kcal", "Calorie"], ["carbs", "Carboidrati"], ["volume", "Volume"]];
+    function setStrengthMode(mode) { strengthMode = mode; renderStrength(); }
+    function toggleStrengthWith(key) { strengthWith[key] = !strengthWith[key]; renderStrength(); }
+    function renderStrength() {
+      const weeks = personalData.weeks, levels = weeks.map(w => w.strength), first = levels.findIndex(known), any = first >= 0;
+      $("st-body").classList.toggle("hidden", !any);
+      if (!any) { $("st-value").innerHTML = `<p class="text-sm text-muted">Registra qualche serie con i pesi: qui vedrai come cambia la tua forza.</p>`; return; }
+      const change = Math.round((levels[11] - 100) * 10) / 10, span = 11 - first;
+      $("st-value").innerHTML = span ? `<span class="num font-bold text-fg" style="font-size:46px; line-height:1">${change ? signed(change) : "0"}%</span><span class="text-muted" style="font-size:14px; margin-left:8px">in ${plural(span, "settimana", "settimane")}</span>`
+        : `<p class="text-sm text-muted">È la prima settimana: dalla prossima vedrai il cambiamento.</p>`;
+      const shown = STRENGTH_WITH.map(([key]) => key).filter(key => strengthWith[key]);
+      $("st-chips").innerHTML = STRENGTH_WITH.map(([key, label]) => `<button type="button" class="wk-chip" onclick="toggleStrengthWith('${key}')" aria-pressed="${strengthWith[key]}" ${strengthWith[key] ? `style="border-color:${LANES[key].color}"` : ""}><span ${strengthWith[key] ? `style="background:${LANES[key].color}"` : ""}></span>${label}</button>`).join("");
+      $("st-modes").innerHTML = segmentedHtml(STRENGTH_MODES, strengthMode, "setStrengthMode");
+      const drawn = shown.filter(key => weeks.some(w => known(weekValue(w, key))));
+      $("st-chart").innerHTML = (strengthMode === "lanes" ? lanesHtml(["strength", ...drawn]) : togetherHtml(["strength", ...drawn]))
+        + (missingFood() && (strengthWith.kcal || strengthWith.carbs) ? foodHint : "");
+    }
+    // Ogni linea va dal suo minimo al suo massimo: si confrontano le forme
+    function togetherHtml(keys) {
+      const path = (key) => {
+        const values = personalData.weeks.map(w => weekValue(w, key)), full = values.filter(known), min = Math.min(...full), max = Math.max(...full);
+        const y = (v) => max === min ? 50 : 4 + (max - v) / (max - min) * 90;
+        return `<path d="${linePath(values, y)}" style="stroke:${LANES[key].color}; ${key === "strength" ? "stroke-width:3.5" : key === "kcal" ? "stroke-dasharray:5 6" : ""}" />`;
+      };
+      return `<div class="wk" style="margin-right:0"><div class="wk-plot" role="img" aria-label="${esc(keys.map(k => LANES[k].label).join(", "))}: andamento delle ultime 12 settimane" style="height:210px"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[...keys].reverse().map(path).join("")}</svg></div>${weekAxis()}</div>
+        <p style="font-size:13px; margin-top:10px" class="text-fg-3"><span class="wk-key" style="height:4px; background:var(--brand)"></span>Forza</p>`;
+    }
+
+    // Settimane divise a metà per quanto si è mangiato: di quanto è cambiata la forza in ciascun gruppo
+    const COMPARE_MIN = 8;
+    function renderCompare() {
+      const weeks = personalData.weeks.filter(w => known(w.strength_change));
+      const group = (key) => {
+        const list = weeks.filter(w => known(w[key])).sort((a, b) => b[key] - a[key]);
+        if (list.length < COMPARE_MIN) return "";
+        // Le settimane uguali a quella di mezzo restano fuori: non stanno né da una parte né dall'altra
+        const half = Math.floor(list.length / 2), tie = list[half - 1][key] === list[list.length - half][key] ? list[half][key] : null;
+        const most = list.slice(0, half).filter(w => w[key] !== tie), least = list.slice(-half).filter(w => w[key] !== tie);
+        const mean = (part, k) => part.reduce((sum, w) => sum + w[k], 0) / part.length, unit = LANES[key].unit, title = `<div class="font-semibold text-fg" style="font-size:15px; margin-bottom:6px">${LANES[key].label}</div>`;
+        if (most.length < 3 || least.length < 3 || mean(most, key) < mean(least, key) * 1.03) return `<div>${title}<p class="text-muted" style="font-size:14px">Quasi uguali in tutte le settimane: non c'è un confronto da fare.</p></div>`;
+        const high = mean(most, "strength_change"), low = mean(least, "strength_change"), max = Math.max(Math.abs(high), Math.abs(low), .01);
+        const row = (name, v) => `<div style="display:grid; grid-template-columns:112px minmax(0,1fr) 56px; gap:10px; align-items:center; min-height:26px"><span class="text-fg-3" style="font-size:13px; white-space:nowrap">${name}</span>
+          <span style="height:10px; border-radius:0 4px 4px 0; width:${Math.max(2, Math.abs(v) / max * 100)}%; background:${LANES[key].color}; ${v < 0 ? "opacity:.45" : ""}"></span><span class="num font-bold text-fg text-right" style="font-size:20px">${signed(Math.round(v * 10) / 10)}%</span></div>`;
+        return `<div>${title}${row(`da ${fmtNum(most[most.length - 1][key])}${unit}`, high)}${row(`fino a ${fmtNum(least[0][key])}${unit}`, low)}</div>`;
+      };
+      const ready = Math.min(COMPARE_MIN, weeks.filter(w => known(w.kcal)).length);
+      $("st-compare").innerHTML = [group("carbs"), group("kcal")].filter(Boolean).join(`<div style="height:14px"></div>`)
+        || `<p class="text-muted" style="font-size:14px; line-height:1.4">Servono almeno ${COMPARE_MIN} settimane con allenamenti e giornate complete in Alimentazione: finora ${ready}.</p>`;
     }
 
     // Chart.js si scarica solo quando serve (l'indirizzo lo scrive src/pages.py); senza, restano i numeri
@@ -3112,7 +3275,6 @@
     // delle pesate dei `days` giorni che terminano in quella data. I giorni senza pesata non contano.
     // `list` è in ordine cronologico, con date "AAAA-MM-GG".
     const TREND_DAYS = 7;
-    const TREND_COLOR = "#FF9F0A";
     function movingAverage(list, days) {
       const DAY = 86400000;
       const t = list.map(w => Date.parse(w.date + "T00:00:00Z"));
@@ -3216,20 +3378,28 @@
     }
 
     // ---- Livello 1: pulsanti-scheda ----
-    const loadRoutineCards = guard(() => showFresh(["/api/progress/routines?days=30"], renderRoutineCards));
+    const cardDays = () => statsDays === 7 ? 30 : statsDays;    // in una settimana un esercizio si fa una volta: non c'è un andamento
+    let cardsData = null;
+    const loadRoutineCards = guard(() => { const days = cardDays(); return showFresh([`/api/progress/routines?days=${days}`], data => { if (days === cardDays()) renderRoutineCards(data); }); });
+    function toggleOffCards() { offCardsOpen = !offCardsOpen; renderRoutineCards(cardsData); }
 
     function renderRoutineCards(data) {
-      const cards = data.routines.map(r => {
+      cardsData = data;
+      const card = (r) => {
         const status = r.measured ? `${r.improving} su ${r.measured} in crescita` : (r.last_date ? "Ancora pochi dati" : "Mai svolta");
         return `
           <button type="button" onclick="openProgressRoutine(${Number(r.id)})" class="card text-left active:scale-95 transition" style="padding:14px 16px; min-width:0">
             <span class="flex justify-between items-center gap-2" style="min-height:26px">
-              <span class="font-bold text-fg text-base truncate">${esc(r.name)}</span>${sparkSvg(r.points, "var(--brand)", 48, 24)}
+              <span class="font-bold text-fg text-base truncate">${esc(r.name)}</span>${sparkSvg(r.points, r.active === false ? "var(--faint)" : "var(--brand)", 48, 24)}
             </span>
             <span class="block text-xs text-muted mt-1">${esc(status)}</span>
           </button>`;
-      });
-      $("routine-cards").innerHTML = cards.join("");
+      };
+      const off = data.routines.filter(r => r.active === false);
+      $("routine-cards").innerHTML = data.routines.filter(r => r.active !== false).map(card).join("");
+      $("routine-cards-off").innerHTML = off.length ? `<button type="button" onclick="toggleOffCards()" aria-expanded="${offCardsOpen}" class="w-full flex justify-between items-center" style="min-height:48px; padding:0 4px">
+          <span class="text-base font-bold text-fg">Non attive (${off.length})</span><span class="text-sm font-semibold text-muted">${offCardsOpen ? "Nascondi" : "Mostra"}</span></button>
+        ${offCardsOpen ? `<div class="grid grid-cols-2 gap-3 odd-last" style="margin-top:4px">${off.map(card).join("")}</div>` : ""}` : "";
       $("routine-cards-free").innerHTML = data.free ? `
         <button type="button" onclick="openProgressRoutine(0)" class="card w-full text-left font-bold text-fg text-base" style="padding:14px 16px">Senza scheda</button>` : "";
       $("routine-cards-note").textContent = data.routines.length ? "" : "Crea una scheda in Workout, vista Schede: qui vedrai i suoi progressi.";
@@ -3856,11 +4026,11 @@
     // Al cambio di tema i grafici già disegnati vengono aggiornati
     window.addEventListener("themechange", () => {
       const c = chartColors();
-      [weightChart, chartInstance].filter(Boolean).forEach(ch => {
+      [chartInstance].filter(Boolean).forEach(ch => {
         if (!ch || !ch.options) return;
         Object.values(ch.options.scales).forEach(scale => {
           scale.grid.color = c.grid;
-          if (scale.ticks.color !== TREND_COLOR) scale.ticks.color = c.tick;   // l'asse del peso resta arancione
+          scale.ticks.color = c.tick;
         });
         if (ch.options.plugins.legend.labels) ch.options.plugins.legend.labels.color = c.legend;
         ch.update();
@@ -4077,7 +4247,8 @@
       const eta = !way ? "" : done >= 1 ? "traguardo raggiunto" : `circa ${plural(weeks, "settimana", "settimane")}`;
       const moved = Math.abs(est.total - g.maintenance) >= 50;
       const parts = [["Metabolismo basale", "", est.bmr], ["Vita quotidiana", "", est.life],
-        ["Passi", `${fmtNum(est.steps)} al giorno${est.steps_measured ? ", media" : ""}`, est.walking], ["Allenamenti", est.workouts ? `${est.workouts} a settimana` : "nessuno", est.training]];
+        ["Passi", `${fmtNum(est.steps)} al giorno${est.steps_measured ? ", media" : ""}`, est.walking], ["Allenamenti", est.workouts ? `${est.workouts} a settimana` : "nessuno", est.training],
+        ...(est.correction ? [["Verifiche", "dal tuo peso", est.correction]] : [])];
       const before = () => {
         const length = daysBetween(p.start_day, p.end_day), change = p.end_weight === null ? "" : `, ${signed(Math.round((p.end_weight - p.start_weight) * 10) / 10)} kg`;
         return `${GOAL_NAMES[p.kind]}${change} in ${length < 14 ? plural(Math.max(1, length), "giorno", "giorni") : `${Math.round(length / 7)} settimane`}`;
@@ -4098,7 +4269,7 @@
         </div>
         <div class="tile" style="border-radius:28px; padding:4px 16px">
           <button type="button" class="w-full flex justify-between items-center text-fg" style="min-height:50px" onclick="toggleMaint()" aria-expanded="${maintOpen}"><span class="font-semibold" style="font-size:15px">Mantenimento</span><span class="num font-bold" style="font-size:20px">${fmtNum(g.maintenance)} ${maintOpen ? "⌃" : "›"}</span></button>
-          ${maintOpen ? `<div style="padding-bottom:8px">${moved ? `<div class="text-muted" style="font-size:13px; padding:2px 0 8px">Con i dati di oggi la stima è ${fmtNum(est.total)}:</div>` : ""}${parts.map(([label, note, k], i) => `<div class="flex justify-between items-center border-t border-soft" style="min-height:38px; font-size:14px"><span>${label} <span class="text-muted">${note}</span></span><span class="num font-semibold" style="font-size:18px">${i ? "+" : ""}${fmtNum(k)}</span></div>`).join("")}</div>` : ""}
+          ${maintOpen ? `<div style="padding-bottom:8px">${moved ? `<div class="text-muted" style="font-size:13px; padding:2px 0 8px">Con i dati di oggi la stima è ${fmtNum(est.total)}:</div>` : ""}${parts.map(([label, note, k], i) => `<div class="flex justify-between items-center border-t border-soft" style="min-height:38px; font-size:14px"><span>${label} <span class="text-muted">${note}</span></span><span class="num font-semibold" style="font-size:18px">${i ? signed(k) : fmtNum(k)}</span></div>`).join("")}</div>` : ""}
           ${moved ? `<div class="flex justify-between items-center gap-3 border-t border-soft" style="min-height:58px; font-size:14px"><span>La stima ora è ${fmtNum(est.total)}</span><button type="button" class="btn-secondary shrink-0" style="min-height:42px" onclick="refreshGoal()">Aggiorna</button></div>` : ""}
           ${p ? `<div class="flex justify-between items-center gap-3 border-t border-soft" style="min-height:50px; font-size:15px"><span class="font-semibold">Prima</span><span class="text-muted text-right">${before()}</span></div>` : ""}
         </div>

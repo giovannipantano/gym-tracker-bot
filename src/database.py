@@ -244,7 +244,9 @@ def init_db():
                 start_weight REAL NOT NULL,
                 target_weight REAL,
                 end_day TEXT,
-                end_weight REAL
+                end_weight REAL,
+                correction INTEGER NOT NULL DEFAULT 0,
+                checks_from TEXT
             );
         """)
 
@@ -279,6 +281,15 @@ def init_db():
         cursor.execute("PRAGMA table_info(food_days)")
         if "steps" not in [col[1] for col in cursor.fetchall()]:
             cursor.execute("ALTER TABLE food_days ADD COLUMN steps INTEGER")
+
+        # Verifiche ogni 2 settimane (src/checkup.py). correction: calorie già corrette nel mantenimento stimato;
+        # checks_from: giorno da cui contano, se le calorie sono cambiate dopo l'inizio dell'obiettivo
+        cursor.execute("PRAGMA table_info(nutrition_goals)")
+        goal_cols = [col[1] for col in cursor.fetchall()]
+        if "correction" not in goal_cols:
+            cursor.execute("ALTER TABLE nutrition_goals ADD COLUMN correction INTEGER NOT NULL DEFAULT 0")
+        if "checks_from" not in goal_cols:
+            cursor.execute("ALTER TABLE nutrition_goals ADD COLUMN checks_from TEXT")
 
         # Scheda tolta dal giro: da quando (UTC). NULL = attiva
         cursor.execute("PRAGMA table_info(routines)")
@@ -611,6 +622,13 @@ def get_weekly_muscle_volume(user_id: int) -> dict[str, int]:
 
 # Una durata oltre questa soglia indica un allenamento dimenticato aperto: non va sommata
 MAX_PLAUSIBLE_WORKOUT_SECONDS = 12 * 3600
+
+
+def days_since_first_workout(user_id: int) -> int:
+    with get_connection() as conn:
+        row = conn.execute("SELECT julianday('now') - julianday(MIN(start_time)) FROM workouts WHERE user_id = ? AND is_active = 0",
+                           (user_id,)).fetchone()
+    return int(row[0] or 0) + 1
 
 
 def get_period_summary(user_id: int, days: int, offset_days: int = 0) -> dict:
