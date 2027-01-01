@@ -202,3 +202,88 @@ def test_basic_foods_can_be_saved_and_cover_every_macro(make_user):
         n.save_food(uid, food["name"], food["values"], source=food["source"], portions=food["portions"])
     for macro in ("protein", "carbs", "fat"):
         assert sum(food["values"][macro] >= 20 for food in basics) >= 2
+
+
+# --- Prodotti confezionati per nome ---
+
+def hit(code=NUTELLA, name="Yogurt greco", brands=("Fage",), **more):
+    return {"code": code, "product_name": name, "brands": brands if isinstance(brands, str) else list(brands), "quantity": "150 g",
+            "nutriments": {"energy-kcal_100g": 54, "proteins_100g": 10.3, "carbohydrates_100g": 3, "fat_100g": 0}, **more}
+
+
+@pytest.fixture
+def shop(monkeypatch):
+    """Il motore di ricerca finto: `answer` riceve la domanda e restituisce i risultati, oppure un errore da sollevare."""
+    class Shop:
+        calls, answer = [], staticmethod(lambda query: [hit()])
+    shop = Shop()
+    shop.calls = []
+
+    def fetch(query):
+        shop.calls.append(query)
+        result = shop.answer(query)
+        if isinstance(result, Exception):
+            raise result
+        return {"hits": result}
+    monkeypatch.setattr(fs, "_fetch_search", fetch)
+    monkeypatch.setattr(fs, "_search_limit", fs.RateLimiter(9, 60))
+    monkeypatch.setattr(fs, "_searched", {})
+    monkeypatch.setattr(fs, "_country_fields", ["countries", "countries_tags"])
+    return shop
+
+
+def _refused(code=400):
+    return urllib.error.HTTPError("u", code, "x", {}, None)
+
+
+def test_products_by_name(shop):
+    found = fs.search_products("Yogurt greco, di Fage!")
+    assert found["italy"] and shop.calls == ['yogurt greco fage countries:"en:italy"']
+    assert found["products"] == [{"code": NUTELLA, "name": "Yogurt greco", "brand": "Fage", "quantity": "150 g", "complete": True,
+                                  "values": {"kcal": 54, "protein": 10.3, "carbs": 3, "fat": 0}}]
+    assert fs.search_products("yogurt GRECO fage") is found and len(shop.calls) == 1       # la seconda volta non si chiede più
+
+
+def test_products_query_has_no_commands(shop):
+    fs.search_products('latte AND "intero" (1,5%) code:* -x_y')
+    assert shop.calls[0] == 'latte and intero 1 5 code x y countries:"en:italy"'
+    for text in ("", "di", "a b", "?!*"):
+        with pytest.raises(n.NutritionError, match="3 lettere"):
+            fs.search_products(text)
+
+
+def test_products_country_field_is_found_and_remembered(shop):
+    shop.answer = lambda query: _refused() if "countries:" in query else [hit()]
+    assert fs.search_products("yogurt")["italy"] and len(shop.calls) == 2
+    fs.search_products("latte")
+    assert shop.calls[2:] == ['latte countries_tags:"en:italy"']
+
+
+def test_products_of_other_countries_only_if_none_in_italy(shop):
+    shop.answer = lambda query: [] if "italy" in query else [hit()]
+    found = fs.search_products("yogurt")
+    assert not found["italy"] and len(found["products"]) == 1 and shop.calls[-1] == "yogurt"
+
+
+def test_products_are_cleaned(shop):
+    shop.answer = lambda query: [
+        hit("123"), hit(name=""), "x", hit("96385074", "Senza valori", nutriments={}),
+        hit(name="Kilojoule", brands=["xx:Marca"], product_name_it="Con i kJ", nutriments={"energy-kj_100g": 418.4, "proteins_100g": 1, "carbohydrates_100g": 2, "fat_100g": "?"}),
+        hit(), hit("96385074"), hit("5901234123457", brands="Uno,Due", nutriments=None)]
+    products = fs.search_products("yogurt")["products"]
+    assert [(p["name"], p["brand"], p["complete"]) for p in products] == [
+        ("Yogurt greco", "Fage", True), ("Senza valori", "Fage", False), ("Con i kJ", "Marca", False), ("Yogurt greco", "Uno", False)]
+    assert products[2]["values"] == {"kcal": 100, "protein": 1, "carbs": 2, "fat": None}
+
+
+def test_products_network_problems_and_limit(shop, monkeypatch):
+    for error in (urllib.error.URLError("rete"), TimeoutError(), _refused(503), json.JSONDecodeError("x", "", 0)):
+        shop.answer = lambda query, error=error: error
+        with pytest.raises(fs.Unavailable, match="non risponde"):
+            fs.search_products("yogurt")
+    shop.answer = lambda query: [hit()]
+    assert fs.search_products("yogurt")["products"]                                          # un errore non resta in memoria
+    monkeypatch.setattr(fs, "_search_limit", fs.RateLimiter(1, 60))
+    fs.search_products("latte")
+    with pytest.raises(fs.Unavailable, match="riprova tra"):
+        fs.search_products("burro")

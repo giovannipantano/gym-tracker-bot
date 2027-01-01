@@ -4941,10 +4941,12 @@
 
     // ---- Nuovo alimento: codice a barre, ricerca per nome o a mano ----
     let findQuery = "", findResults = [], findTimer = null;
+    let products = null;      // prodotti confezionati: null = non cercati, "wait" = in arrivo, altrimenti { italy, products }
     function openFind(text = "") {
       closeModal("food-add-modal");
       findQuery = text.trim();
       findResults = [];
+      products = null;
       const icon = (d) => `<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
       $("food-find").innerHTML = `
         <button type="button" class="back" onclick="leaveFind()">‹ ${foodPicking ? "Pasto" : "Alimentazione"}</button>
@@ -4960,7 +4962,7 @@
       if (findQuery) runFind(); else { renderFind(); $("ff-search").focus(); }
     }
     function leaveFind() { showFoodPage(foodPicking ? "meal" : "main", "in-back"); }
-    function typeFind(text) { findQuery = text.trim(); clearTimeout(findTimer); findTimer = setTimeout(runFind, 180); }
+    function typeFind(text) { findQuery = text.trim(); if (products) { products = null; renderFind(); } clearTimeout(findTimer); findTimer = setTimeout(runFind, 180); }
     const runFind = guard(async () => {
       const query = findQuery;
       const found = query.length < 2 ? [] : await api(`/api/nutrition/search?q=${encodeURIComponent(query)}`);
@@ -4978,8 +4980,50 @@
           <span class="min-w-0"><span class="block font-semibold text-fg" style="font-size:15px; line-height:1.3">${esc(x.name)}</span>
             <span class="block text-muted" style="font-size:13px; margin-top:2px">${x.state ? `<b style="color:${cooked ? "var(--warn)" : "var(--fg)"}">${x.state}</b> · ` : ""}${own ? "già nella tua lista" : esc(x.synonyms || x.category)}</span></span>
           <span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${fmtNum(x.values.kcal)} kcal</span><span class="text-muted block" style="font-size:12px">per 100 g</span></span></button>`;
-      }).join("")}</div>` : `<p class="text-sm text-muted">${findQuery.length > 1 ? "Nessun risultato. Prova con una parola più semplice, oppure inseriscilo a mano." : "Pesa a crudo? Scegli la voce «crudo» o «secco»: da cotti pasta e riso hanno circa un terzo delle calorie."}</p>`;
+      }).join("")}</div>` : `<p class="text-sm text-muted">${findQuery.length > 1 ? "Nessun alimento semplice con questo nome." : "Pesa a crudo? Scegli la voce «crudo» o «secco»: da cotti pasta e riso hanno circa un terzo delle calorie."}</p>`;
+      list.innerHTML += productsHtml();
     }
+    // ---- Prodotti confezionati per nome: si cercano solo toccando il pulsante (lo chiede Open Food Facts) ----
+    function productsHtml() {
+      if (findQuery.replace(/[^\p{L}\p{N}]/gu, "").length < 3) return "";
+      if (!products) return `<button type="button" class="btn-secondary w-full" style="min-height:50px; margin-top:12px" onclick="findProducts()"><span class="block truncate">Cerca «${esc(findQuery)}» tra i prodotti confezionati</span></button>`;
+      const title = `<h3 class="text-base font-bold text-fg" style="margin:20px 0 8px">Prodotti confezionati</h3>`;
+      if (products === "wait") return `${title}<div class="skel" style="height:200px" role="status" aria-label="Cerco i prodotti"></div>`;
+      if (!products.products.length) return `${title}<p class="text-sm text-muted">Nessun prodotto. Prova con meno parole o solo con la marca, oppure usa il codice a barre.</p>`;
+      const mine = new Set(library.foods.map(f => f.barcode).filter(Boolean));
+      return `${title}${products.italy ? "" : `<p class="text-sm text-muted" style="margin-bottom:8px">Nessuno risulta venduto in Italia: questi sono di altri paesi.</p>`}
+        <div class="tile" style="border-radius:28px; padding:4px 16px">${products.products.map((x, i) => `<button type="button" onclick="pickProduct(${i})" class="w-full flex justify-between items-center gap-3 text-left ${i ? "border-t border-soft" : ""}" style="min-height:64px; padding:8px 0">
+          <span class="min-w-0"><span class="block font-semibold text-fg" style="font-size:15px; line-height:1.3; overflow-wrap:anywhere">${esc(x.name)}</span>
+            <span class="block text-muted" style="font-size:13px; margin-top:2px">${esc([x.brand, x.quantity, mine.has(x.code) ? "già nella tua lista" : ""].filter(Boolean).join(" · "))}</span>
+            <span class="block text-xs ${x.complete ? "text-muted" : "text-warn"}" style="margin-top:2px">${x.complete ? macroShort(x.values) : "valori da completare"}</span></span>
+          <span class="shrink-0 text-right"><span class="num font-bold block" style="font-size:19px; line-height:1.15">${x.values.kcal === null ? "–" : `${fmtNum(Math.round(x.values.kcal))} kcal`}</span><span class="text-muted block" style="font-size:12px">per 100 g</span></span></button>`).join("")}</div>`;
+    }
+    const findProducts = guard(async () => {
+      const query = findQuery;
+      clearTimeout(findTimer);
+      products = "wait";
+      renderFind();
+      let found = null;
+      try { found = await api(`/api/nutrition/products?q=${encodeURIComponent(query)}`); }
+      finally {
+        if (query === findQuery && products === "wait") { products = found; renderFind(); }   // se non ha risposto torna il pulsante
+      }
+    });
+    // I valori definitivi si rileggono dal codice a barre, come quando lo si inquadra
+    const pickProduct = guard(async (i) => {
+      const x = products.products[i], own = library.foods.find(f => f.barcode === x.code);
+      if (own) return backToList(own.id);
+      if (foodBusy) return;
+      foodBusy = true;
+      const open = () => !$("food-find").classList.contains("hidden");
+      try {
+        const res = await fetchBarcode(x.code);
+        if (!open()) return;
+        if (res.food_id) return backToList(res.food_id);
+        openProduct(res.missing ? { code: x.code, name: `${x.name} ${x.brand}`.trim().slice(0, 80), values: null } : res, "find");
+      } finally { foodBusy = false; }
+    });
+
     function pickFound(i) {
       const x = findResults[i], own = library.foods.find(f => f.source === x.source);
       if (own) return backToList(own.id);
@@ -5083,14 +5127,17 @@
         if (res.food_id) return backToList(res.food_id);
         const back = foodPicking ? "meal" : "main";
         if (res.missing) return openFood(null, { barcode: res.code, back, note: "Questo prodotto non è nell'archivio: copia i valori dall'etichetta. La prossima volta il codice lo riconosce." });
-        const gaps = NEEDED.some(key => res.values[key] === null);
-        openFood(null, { name: res.name, values: res.values, source: "off", barcode: res.code, back,
-          note: gaps ? "Mancano alcuni valori: completali guardando l'etichetta." : "I dati li inseriscono volontari: confrontali con l'etichetta." });
+        openProduct(res, back);
       } catch (e) {
         if (open()) $("fc-text").textContent = "Tocca qui per riprovare, oppure scrivi le cifre.";
         throw e;
       } finally { foodBusy = false; }
     });
+    function openProduct(res, back) {
+      const gaps = !res.values || NEEDED.some(key => res.values[key] === null);
+      openFood(null, { name: res.name, values: res.values, source: "off", barcode: res.code, back,
+        note: gaps ? "Mancano alcuni valori: completali guardando l'etichetta." : "I dati li inseriscono volontari: confrontali con l'etichetta." });
+    }
     async function fetchBarcode(code) {
       try { return await api(`/api/nutrition/barcode/${code}`); }
       catch (e) { if (e.status === 404) return { missing: true, code: code.length === 12 ? `0${code}` : code }; throw e; }

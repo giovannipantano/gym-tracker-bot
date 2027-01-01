@@ -731,6 +731,20 @@ def test_food_search_and_barcode_endpoints(client, logged, monkeypatch):
     assert edited["portions"] == [{"name": "Tazza", "grams": 90}] and edited["barcode"] == "96385074"
 
 
+def test_products_endpoint(client, logged, monkeypatch):
+    from src import food_search
+    assert client.get("/api/nutrition/products?q=yogurt").status_code == 401
+    monkeypatch.setattr(food_search, "_searched", {})
+    monkeypatch.setattr(food_search, "_fetch_search", lambda query: {"hits": [{"code": "96385074", "product_name": "Yogurt", "nutriments": {}}]})
+    assert client.get("/api/nutrition/products?q=yogurt", headers=logged).json()["products"][0]["code"] == "96385074"
+    assert client.get("/api/nutrition/products?q=a", headers=logged).status_code == 422
+
+    def broken(query):
+        raise TimeoutError()
+    monkeypatch.setattr(food_search, "_fetch_search", broken)
+    assert client.get("/api/nutrition/products?q=latte", headers=logged).status_code == 503
+
+
 def test_goal_check_is_in_progress_and_home(client, logged):
     from datetime import datetime, timedelta, timezone
     from src.database import get_connection
