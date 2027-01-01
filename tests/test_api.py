@@ -732,9 +732,9 @@ def test_food_search_and_barcode_endpoints(client, logged, monkeypatch):
 
 
 def test_goal_check_is_in_progress_and_home(client, logged):
-    from datetime import date, timedelta
+    from datetime import datetime, timedelta, timezone
     from src.database import get_connection
-    ago = lambda d: (date.today() - timedelta(days=d)).isoformat()                          # noqa: E731
+    ago = lambda d: (datetime.now(timezone.utc).date() - timedelta(days=d)).isoformat()                          # noqa: E731
     assert client.post("/api/progress/check/apply").status_code == 401
     assert client.post("/api/progress/check/apply", headers=logged).status_code == 422      # niente da applicare
     assert client.get("/api/home", headers=logged).json()["check"] is None

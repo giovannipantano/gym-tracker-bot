@@ -237,7 +237,7 @@ def export_user_data(user_id: int) -> dict:
             "SELECT measured_on, weight_kg FROM body_weights WHERE user_id = ? ORDER BY measured_on", (user_id,)
         ).fetchall()
         goals = conn.execute(
-            """SELECT exercise_key, rep_min, rep_max, back_min, back_max, rir, step
+            """SELECT exercise_key, rep_min, rep_max, back_min, back_max, rir, step, back_off
                FROM exercise_goals WHERE user_id = ? ORDER BY exercise_key""", (user_id,)
         ).fetchall()
         strength = conn.execute("SELECT strength_exercises FROM users WHERE id = ?", (user_id,)).fetchone()[0]
@@ -278,7 +278,7 @@ def export_user_data(user_id: int) -> dict:
         ],
         "exercise_goals": [
             {"exercise": g[0], "rep_min": g[1], "rep_max": g[2], "back_off_min": g[3], "back_off_max": g[4],
-             "target_rir": g[5], "weight_step_kg": g[6]}
+             "target_rir": g[5], "weight_step_kg": g[6], "back_off": None if g[7] is None else bool(g[7])}
             for g in goals
         ],
         "workouts": workouts,
