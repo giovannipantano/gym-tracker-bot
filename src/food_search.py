@@ -4,12 +4,15 @@
   Sono file nel progetto, in src/data, creati dagli script import_swiss_foods.py e import_usda_foods.py.
 - Prodotti confezionati: Open Food Facts, cercati con il codice a barre. Le risposte si conservano nella tabella
   barcode_products, che contiene SOLO dati di Open Food Facts (licenza ODbL): non va mai mescolata con le altre banche dati.
+  Si possono anche cercare per nome (search_products): l'elenco serve solo a scegliere, i valori si rileggono dal codice.
 """
 import json
 import logging
 import re
+import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -212,3 +215,110 @@ def lookup_barcode(user_id: int, code: str) -> dict:
     if not product:
         raise NotFound("Prodotto non trovato")
     return {"code": code, "source": "off", **product}
+
+
+# --- Prodotti confezionati per nome ------------------------------------------
+# Il motore di ricerca di Open Food Facts (Search-a-licious) è un servizio a parte. Chiedono di non usarlo a ogni lettera:
+# parte solo quando l'utente tocca il pulsante, e le risposte si tengono in memoria per un giorno.
+
+SEARCH_URL = "https://search.openfoodfacts.org/search"
+SEARCH_TIMEOUT = 7
+SEARCH_FIELDS = "code,product_name,product_name_it,brands,quantity,nutriments"
+SEARCH_ASKED, MAX_PRODUCTS = 50, 25
+SEARCH_KEEP_SECONDS, SEARCH_KEEP_MAX = 24 * 3600, 300
+_search_limit = RateLimiter(max_attempts=9, window_seconds=60)     # ne ammettono 10 al minuto per indirizzo, e il server ne ha uno solo
+_searched: dict[str, tuple[float, dict]] = {}
+# Il campo del paese ha cambiato nome tra una versione e l'altra del servizio: si prova, e si ricorda quello che funziona
+_country_fields = ["countries", "countries_tags"]
+
+
+def _query_words(text: str) -> list[str]:
+    """Solo lettere e cifre, minuscole: gli altri segni (e AND, OR, NOT) per il motore di ricerca sono comandi.
+    Via anche articoli e preposizioni: ogni parola è obbligatoria, e quelle nei nomi indicizzati non ci sono."""
+    return [w for w in re.findall(r"[^\W_]+", text.lower()) if w not in _SKIP][:8]
+
+
+def _fetch_search(query: str) -> dict:
+    url = f"{SEARCH_URL}?" + urllib.parse.urlencode({"q": query, "langs": "it,main", "page_size": SEARCH_ASKED, "fields": SEARCH_FIELDS})
+    request = urllib.request.Request(url, headers={"User-Agent": f"GymTracker/1.0 ({config.BASE_URL})", "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=SEARCH_TIMEOUT) as response:
+        return json.loads(response.read(4_000_000))
+
+
+def _ask(query: str) -> list[dict]:
+    wait = _search_limit.blocked("search")
+    if wait:
+        raise Unavailable(f"Troppe ricerche in poco tempo: riprova tra {wait} secondi")
+    _search_limit.add("search")
+    try:
+        reply = _fetch_search(query)
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 422):        # domanda non capita, per esempio un campo che non esiste
+            return []
+        raise
+    hits = reply.get("hits") if isinstance(reply, dict) else None
+    return [h for h in hits if isinstance(h, dict)] if isinstance(hits, list) else []
+
+
+def _text(value) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _product(hit: dict) -> dict | None:
+    try:
+        code = clean_barcode(_text(hit.get("code")))
+    except NutritionError:
+        return None
+    name, brands = _text(hit.get("product_name_it") or hit.get("product_name")), hit.get("brands")
+    if not name:
+        return None
+    brand = _text((brands[0] if brands else "") if isinstance(brands, list) else str(brands or "").split(",")[0])
+    brand = re.sub(r"^[a-z]{2}:", "", brand)
+    facts = hit.get("nutriments") if isinstance(hit.get("nutriments"), dict) else {}
+
+    def read(key: str) -> float | None:
+        value = facts.get(f"{key}_100g")
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+    values = {ours: read(_OFF_KEYS[ours]) for ours in ("kcal", "protein", "carbs", "fat")}
+    if values["kcal"] is None and read("energy-kj") is not None:
+        values["kcal"] = read("energy-kj") / 4.184
+    return {"code": code, "name": name[:80], "brand": brand[:60], "quantity": _text(hit.get("quantity"))[:30],
+            "values": {k: None if v is None else round(v, 1) for k, v in values.items()},
+            "complete": all(v is not None for v in values.values())}
+
+
+def search_products(text: str) -> dict:
+    """Prodotti confezionati con tutte le parole, prima quelli venduti in Italia. italy: False = se ne sono trovati solo di altri paesi."""
+    words = _query_words(text)
+    if len("".join(words)) < 3:
+        raise NutritionError("Scrivi almeno 3 lettere")
+    key = " ".join(words)
+    kept = _searched.get(key)
+    if kept and time.monotonic() - kept[0] < SEARCH_KEEP_SECONDS:
+        return kept[1]
+    try:
+        hits, italy = [], False
+        for field in list(_country_fields):
+            hits = _ask(f'{key} {field}:"en:italy"')
+            if hits:
+                italy, _country_fields[:] = True, [field]
+                break
+        hits = hits or _ask(key)
+    except (OSError, ValueError) as e:
+        if isinstance(e, NutritionError):
+            raise
+        logger.warning("Ricerca di Open Food Facts non disponibile: %s %s", type(e).__name__, getattr(e, "code", ""))
+        raise Unavailable("Open Food Facts non risponde: riprova tra poco, oppure usa il codice a barre")
+    products, seen = [], set()
+    for product in filter(None, map(_product, hits)):
+        same = (product["name"].casefold(), product["brand"].casefold(), product["values"]["kcal"])     # lo stesso prodotto in più formati
+        if same not in seen:
+            seen.add(same)
+            products.append(product)
+    products.sort(key=lambda p: not p["complete"])        # a parità resta l'ordine del motore di ricerca
+    result = {"italy": italy, "products": products[:MAX_PRODUCTS]}
+    if len(_searched) >= SEARCH_KEEP_MAX:
+        _searched.pop(next(iter(_searched)))
+    _searched[key] = (time.monotonic(), result)
+    return result

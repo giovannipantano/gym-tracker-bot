@@ -962,6 +962,12 @@ def api_search_foods(q: str = Query(max_length=80), user: dict = Depends(get_cur
     return food_search.search_foods(q)
 
 
+@app.get("/api/nutrition/products")
+def api_search_products(q: str = Query(max_length=80), user: dict = Depends(get_current_user)):
+    """Prodotti confezionati di Open Food Facts, per nome. Solo su richiesta: non va chiamato a ogni lettera."""
+    return _nutrition(food_search.search_products, q)
+
+
 @app.get("/api/nutrition/barcode/{code}")
 def api_barcode(code: str, user: dict = Depends(get_current_user)):
     return _nutrition(food_search.lookup_barcode, user["id"], code[:40])
