@@ -141,6 +141,7 @@ def init_db():
                 back_max INTEGER NOT NULL,
                 rir INTEGER NOT NULL,
                 step REAL NOT NULL,
+                back_off INTEGER,
                 PRIMARY KEY (user_id, exercise_key)
             );
         """)
@@ -290,6 +291,11 @@ def init_db():
             cursor.execute("ALTER TABLE nutrition_goals ADD COLUMN correction INTEGER NOT NULL DEFAULT 0")
         if "checks_from" not in goal_cols:
             cursor.execute("ALTER TABLE nutrition_goals ADD COLUMN checks_from TEXT")
+
+        # Coach: serie di back off accese (1) o spente (0) dall'utente. NULL = decide l'app
+        cursor.execute("PRAGMA table_info(exercise_goals)")
+        if "back_off" not in [col[1] for col in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE exercise_goals ADD COLUMN back_off INTEGER")
 
         # Scheda tolta dal giro: da quando (UTC). NULL = attiva
         cursor.execute("PRAGMA table_info(routines)")

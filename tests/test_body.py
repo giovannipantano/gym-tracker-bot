@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -7,7 +7,7 @@ from src import body, users
 
 def test_save_and_list_in_chronological_order(make_user):
     uid = make_user()
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     body.save_weight(uid, 80.04, (today - timedelta(days=2)).isoformat())
     body.save_weight(uid, 79.5, (today - timedelta(days=5)).isoformat())
     body.save_weight(uid, 78.9)   # oggi
@@ -37,9 +37,9 @@ def test_bad_dates_rejected(make_user, day):
 
 def test_future_date_rejected_but_tomorrow_allowed(make_user):
     uid = make_user()
-    body.save_weight(uid, 80, (date.today() + timedelta(days=1)).isoformat())   # fuso orario avanti di UTC
+    body.save_weight(uid, 80, (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat())   # fuso orario avanti di UTC
     with pytest.raises(body.BodyWeightError):
-        body.save_weight(uid, 80, (date.today() + timedelta(days=3)).isoformat())
+        body.save_weight(uid, 80, (datetime.now(timezone.utc).date() + timedelta(days=3)).isoformat())
 
 
 def test_delete_and_isolation(make_user):

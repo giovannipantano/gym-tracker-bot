@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -7,7 +7,7 @@ from src import body, goals, users
 from src import nutrition as n
 from src.database import get_connection
 
-TODAY = date.today()
+TODAY = datetime.now(timezone.utc).date()
 DAY = TODAY.isoformat()
 
 

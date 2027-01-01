@@ -12,7 +12,8 @@ La forza stimata usa Epley contando anche il RIR (80 kg × 10 con RIR 1 vale com
 Senza RIR si suppone di essere arrivati al cedimento: è la stima più prudente e fa salire il peso più tardi.
 
 Le serie si riconoscono dall'ordine: quelle al peso più alto sono «main», quelle più leggere prima sono riscaldamento
-(«warmup»), quelle più leggere dopo sono back off («back»). Gli obiettivi valgono per l'esercizio, in tutte le schede.
+(«warmup»), quelle più leggere dopo sono back off («back»). Se per quell'esercizio i back off sono spenti, le serie leggere
+dopo sono solo «light»: si ripropongono uguali, senza consigli. Gli obiettivi valgono per l'esercizio, in tutte le schede.
 """
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -27,6 +28,7 @@ from src.routines import list_routines
 BANDS = [(3, 5), (5, 8), (6, 10), (8, 12), (10, 15), (12, 20), (15, 25)]   # intervalli proposti dallo storico
 DEFAULT_BAND = (8, 12)
 HISTORY_SESSIONS = 12        # volte guardate per proporre gli obiettivi
+BACK_OFF_LOOK, BACK_OFF_MIN = 3, 2    # back off abituali: presenti in almeno 2 delle ultime 3 volte
 BREAK_DAYS = 21              # oltre questi giorni si riprende senza aumenti
 MAX_DROP = 0.10              # un calo di peso non supera il 10% (o uno scatto, se da solo vale di più)
 MAX_REPS = 50
@@ -99,6 +101,10 @@ def parse_note(note: str) -> dict:
     return result
 
 
+def notes_back_off(note: str) -> bool:
+    return re.search(r"back\s*-?\s*off", note, re.I) is not None
+
+
 def _band(reps: list[int]) -> tuple[int, int]:
     if not reps:
         return DEFAULT_BAND
@@ -147,9 +153,9 @@ GOAL_FIELDS = ("rep_min", "rep_max", "back_min", "back_max", "rir", "step")
 def _saved_goals(user_id: int) -> dict[str, dict]:
     with get_connection() as conn:
         rows = conn.execute(
-            f"SELECT exercise_key, {', '.join(GOAL_FIELDS)} FROM exercise_goals WHERE user_id = ?", (user_id,)
+            f"SELECT exercise_key, {', '.join(GOAL_FIELDS)}, back_off FROM exercise_goals WHERE user_id = ?", (user_id,)
         ).fetchall()
-    return {row[0]: dict(zip(GOAL_FIELDS, row[1:])) for row in rows}
+    return {row[0]: {**dict(zip(GOAL_FIELDS, row[1:7])), "back_off": None if row[7] is None else bool(row[7])} for row in rows}
 
 
 def save_goal(user_id: int, name: str, goal: dict) -> None:
@@ -163,9 +169,9 @@ def save_goal(user_id: int, name: str, goal: dict) -> None:
         raise CoachError("RIR o scatto di peso non validi")
     with get_connection() as conn:
         conn.execute(
-            f"""INSERT OR REPLACE INTO exercise_goals (user_id, exercise_key, {', '.join(GOAL_FIELDS)})
-                VALUES (?, ?, {', '.join('?' * len(GOAL_FIELDS))})""",
-            (user_id, key, *(goal[f] for f in GOAL_FIELDS))
+            f"""INSERT OR REPLACE INTO exercise_goals (user_id, exercise_key, {', '.join(GOAL_FIELDS)}, back_off)
+                VALUES (?, ?, {', '.join('?' * len(GOAL_FIELDS))}, ?)""",
+            (user_id, key, *(goal[f] for f in GOAL_FIELDS), goal.get("back_off"))
         )
 
 
@@ -238,10 +244,12 @@ def _tag(action: str, delta: float, reps_delta: int) -> str:
     return "come prima"
 
 
-def build_plan(name: str, sessions: list[list[dict]], goal: dict, body: float | None = 0, days_off: int = 0) -> dict | None:
+def build_plan(name: str, sessions: list[list[dict]], goal: dict, body: float | None = 0, days_off: int = 0,
+               back_off: bool = True) -> dict | None:
     """
     Piano della prossima volta: una voce per ogni serie dell'ultima. `sessions`: serie dell'esercizio, dalla più vecchia.
     `body`: peso corporeo da sommare al carico (0 = non serve, None = servirebbe ma non è registrato).
+    `back_off`: False = le serie più leggere dopo quelle pesanti si ripropongono uguali, senza consigli.
     """
     if not sessions:
         return None
@@ -264,11 +272,11 @@ def build_plan(name: str, sessions: list[list[dict]], goal: dict, body: float | 
     advice = {
         role: _advise(name, now[role], before[role] if before else None, goal[low], goal[high], goal["rir"], goal["step"],
                       body, days_off)
-        for role, (low, high) in ranges.items() if now[role]
+        for role, (low, high) in ranges.items() if now[role] and (role == "main" or back_off)
     }
     sets, seen = [], {"main": 0, "back": 0}
     for role, s in zip(_roles(last), last):
-        item = {"role": role, "weight": s["weight"], "reps": s["reps"], "duration": None, "last": _last(s), "strength": None}
+        item = {"role": "light" if role == "back" and not back_off else role, "weight": s["weight"], "reps": s["reps"], "duration": None, "last": _last(s), "strength": None}
         if role in advice:
             item.update(weight=advice[role]["weight"], reps=advice[role]["reps"][seen[role]])
             if s["weight"] > 0 and body is not None:
@@ -282,7 +290,7 @@ def build_plan(name: str, sessions: list[list[dict]], goal: dict, body: float | 
     if tag == "come prima" and main["action"] == "reps":
         tag = "+1 nelle altre serie"       # la prima è già in cima, mancano le successive
     return {
-        "kind": kind, "goal": goal, "body": body or 0, "sets": sets, "has_back": bool(now["back"]),
+        "kind": kind, "goal": goal, "body": body or 0, "sets": sets, "has_back": "back" in advice,
         "action": main["action"], "tag": tag, "why": main["why"], "detail": main["detail"],
         "back": {k: advice["back"][k] for k in ("action", "why", "detail")} if "back" in advice else None,
     }
@@ -307,9 +315,12 @@ class Coach:
         self.body = weights[-1]["weight_kg"] if weights else None
         self.notes: dict[str, str] = {}
         self.groups: dict[str, str] = {}
+        self.noted_back: dict[str, bool] = {}              # la nota parla di back off: conta quella delle schede in uso
         for routine in sorted(self.routines, key=lambda r: not r["active"]):   # prima le note delle schede in uso
             for e in routine["exercises"]:
                 self.groups.setdefault(_key(e["name"]), e["muscle_group"])
+                if routine["active"] or _key(e["name"]) not in self.noted_back:
+                    self.noted_back[_key(e["name"])] = self.noted_back.get(_key(e["name"]), False) or notes_back_off(e["note"] or "")
                 if e["note"] and "range" not in parse_note(self.notes.get(_key(e["name"]), "")):
                     self.notes[_key(e["name"])] = e["note"]
 
@@ -321,10 +332,19 @@ class Coach:
         if key in self.saved:
             return {**self.saved[key], "saved": True}
         sets = [[s for s in sets if _set_kind(s) != "time"] for _, sets in self._sessions(name)]
-        return {**auto_goal([s for s in sets if s], self.notes.get(key, "")), "saved": False}
+        return {**auto_goal([s for s in sets if s], self.notes.get(key, "")), "back_off": None, "saved": False}
 
-    def has_back(self, name: str) -> bool:
-        return any(_split(sets)["back"] for _, sets in self._sessions(name)[-HISTORY_SESSIONS:])
+    def back_off(self, name: str, sessions: list | None = None) -> tuple[bool, str]:
+        """Se l'esercizio ha serie di back off, e perché: «you», «note», «usual» (le si fa di solito) o «none»."""
+        key = _key(name)
+        chosen = self.saved.get(key, {}).get("back_off")
+        if chosen is not None:
+            return chosen, "you"
+        if self.noted_back.get(key):
+            return True, "note"
+        recent = (self._sessions(name) if sessions is None else sessions)[-BACK_OFF_LOOK:]
+        usual = sum(bool(_split(sets)["back"]) for _, sets in recent) >= BACK_OFF_MIN
+        return usual, "usual" if usual else "none"
 
     def _body_for(self, name: str) -> float | None:
         return self.body if uses_body_weight(name) else 0
@@ -337,7 +357,8 @@ class Coach:
         if not sessions:
             return None
         days_off = max(0, (when - _utc(sessions[-1][0]["start"])).days)
-        return build_plan(name, [sets for _, sets in sessions], self.goal(name), self._body_for(name), days_off)
+        return build_plan(name, [sets for _, sets in sessions], self.goal(name), self._body_for(name), days_off,
+                          self.back_off(name, sessions)[0])
 
     # ---- Riepilogo di fine allenamento ----
 
@@ -501,4 +522,5 @@ def _month_change(sessions: list, start: datetime, body: float) -> float | None:
 
 def exercise_goal(user_id: int, name: str) -> dict:
     coach = Coach(user_id)
-    return {"name": " ".join(name.split()), "goal": coach.goal(name), "has_back": coach.has_back(name), "steps": list(STEPS)}
+    on, why = coach.back_off(name)
+    return {"name": " ".join(name.split()), "goal": coach.goal(name), "has_back": on, "back_why": why, "steps": list(STEPS)}

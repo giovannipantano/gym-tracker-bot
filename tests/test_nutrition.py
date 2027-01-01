@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -116,7 +116,7 @@ def test_week_and_complete_day(pantry):
 
 def test_bad_day_or_slot(pantry):
     uid, rice, _, _ = pantry
-    future = (date.today() + timedelta(days=3)).isoformat()
+    future = (datetime.now(timezone.utc).date() + timedelta(days=3)).isoformat()
     for day, slot in ((future, "lunch"), ("ieri", "lunch"), (MONDAY, "merenda")):
         with pytest.raises(n.NutritionError):
             n.add_entry(uid, day, slot, food_id=rice["id"], grams=10)
@@ -193,7 +193,7 @@ def test_export_and_account_deletion(pantry, make_user):
 
 def test_habits_are_the_median_of_the_diary_including_meals(pantry, make_user):
     uid, rice, chicken, meal = pantry
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     for ago, grams in ((3, 60), (2, 80), (200, 500)):        # 200 giorni fa non conta più
         n.add_entry(uid, (today - timedelta(days=ago)).isoformat(), "lunch", food_id=rice["id"], grams=grams)
     n.add_entry(uid, today.isoformat(), "lunch", meal_id=meal["id"])                       # riso 90 g, pollo 180 g

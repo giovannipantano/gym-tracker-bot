@@ -237,6 +237,7 @@ class ExerciseGoalReq(BaseModel):
     back_max: int = Field(ge=1, le=MAX_REPS)
     rir: int = Field(ge=0, le=2)       # il più basso del RIR a cui puntare: 1 vuol dire «1-2»
     step: float = Field(gt=0, le=5)
+    back_off: bool | None = None       # serie di back off: None = decide l'app
 
 
 class ImportCsvReq(BaseModel):

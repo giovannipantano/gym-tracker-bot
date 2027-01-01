@@ -100,3 +100,10 @@ def test_exercise_page_lists_every_time(make_user):
         _workout(uid, days, None, {"Panca": [(80, 5)]}, "Allenamento libero")
     data = exercise_progress(uid, "Panca", 30)
     assert len(data["points"]) == 1 and len(data["recent"]) == 10         # il grafico segue il periodo, l'elenco no
+
+
+def test_list_says_which_routines_are_active(make_user):
+    uid = make_user()
+    push, old = _routine(uid, "Push"), _routine(uid, "Vecchia")
+    routines.set_active(uid, old, False)
+    assert {r["id"]: r["active"] for r in history_list(uid)["routines"]} == {push: True, old: False}

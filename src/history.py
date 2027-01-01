@@ -73,7 +73,7 @@ def history_list(user_id: int) -> dict:
             last_by_routine[workout["routine_id"]] = workout
         items.append({**_header(workout, names), "volume_change": _volume_change(workout, previous), "top": top})
     items.reverse()
-    return {"routines": [{"id": r["id"], "name": r["name"]} for r in routines], "workouts": items}
+    return {"routines": [{"id": r["id"], "name": r["name"], "active": r["active"]} for r in routines], "workouts": items}
 
 
 def _compare_sets(now: list[dict], before: list[dict]) -> dict | None:

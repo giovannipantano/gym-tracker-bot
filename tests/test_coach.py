@@ -258,3 +258,52 @@ def test_stall_disappears_after_a_long_break(make_user):
     with get_connection() as conn:
         conn.execute("UPDATE workouts SET start_time = datetime(start_time, '-30 days')")
     assert Coach(uid).stall("Squat") is None
+
+
+HEAVY, LIGHT = _kg(80, 6), _kg(65, 10)
+
+
+def _bench(make_user, sessions, note=""):
+    uid = make_user()
+    push = routines.create_routine(uid, "Push", "", [{"name": "Panca", "note": note}])["id"]
+    for i, sets in enumerate(sessions):
+        _workout(uid, 3 * (len(sessions) - i), push, "Push", {"Panca": sets})
+    return uid
+
+
+def _back(uid):
+    data = exercise_goal(uid, "panca")
+    return data["has_back"], data["back_why"]
+
+
+def test_back_off_is_on_only_when_usual_or_in_the_note(make_user):
+    with_back, without = [HEAVY, HEAVY, LIGHT], [HEAVY, HEAVY]
+    assert _back(_bench(make_user, [without, without, with_back])) == (False, "none")          # una giornata storta non basta
+    assert _back(_bench(make_user, [with_back, without, with_back])) == (True, "usual")
+    assert _back(_bench(make_user, [with_back, with_back, without, without])) == (False, "none")
+    assert _back(_bench(make_user, [], "6 rep + 2 back off")) == (True, "note")
+
+
+def test_user_decides_on_back_off_and_can_go_back(make_user):
+    uid, other = _bench(make_user, [[HEAVY, LIGHT]] * 3), _bench(make_user, [[HEAVY, LIGHT]] * 3)
+    save_goal(uid, "Panca", GOAL)
+    assert _back(uid) == (True, "usual")                                                      # cambiare altro non tocca l'interruttore
+    save_goal(uid, "Panca", {**GOAL, "back_off": False})
+    assert _back(uid) == (False, "you") and _back(other) == (True, "usual")
+    plan = Coach(uid).plan("Panca")
+    assert [s["role"] for s in plan["sets"]] == ["main", "light"] and plan["back"] is None and not plan["has_back"]
+    assert _targets(plan) == [(80, 7), (65, 10)]                                               # la serie leggera resta com'era
+    assert _targets(Coach(other).plan("Panca"))[1] == (65, 11)
+    reset_goal(uid, "Panca")
+    assert _back(uid) == (True, "usual")
+
+
+def test_back_off_column_added_to_previous_version(make_user):
+    from src.database import get_connection, init_db
+    uid = make_user()
+    save_goal(uid, "Panca", GOAL)
+    with get_connection() as conn:
+        conn.execute("ALTER TABLE exercise_goals DROP COLUMN back_off")
+    init_db()
+    goal = exercise_goal(uid, "Panca")["goal"]
+    assert goal["saved"] and goal["back_off"] is None and goal["rep_max"] == 10
